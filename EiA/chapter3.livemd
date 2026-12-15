@@ -1,0 +1,131 @@
+# 3 Control Flow
+
+## Chapter 3 Intro
+
+### Control Flow
+
+* Understanding pattern matching
+* Working with multiclause functions
+* Using conditional expressions
+* Working with loops
+
+Now that we are familiar with Elixir's basic building blocks, it's time to look at some typical low-level idioms of the language. In this chapter, we'll deal with conditionals and loops. As we'll see, these work differently than in many imperative languages.
+
+Classical conditional constructs, such as `if` and `case`, are often replaced with *multiclause* functions, and there are ***no*** statements (which is still hard to believe), such as `while`. However, I can still solve problems of arbitrary complexity in Elixir, and the resulting code is no more complicated than a typical OOP solution.
+
+All this might sound a bit radical, which is why conditionals and loops receive detail treatment in this chapter. But first, before I get into branching and looping, and I need to learn about and understand the important underlying mechanism: *pattern matching*.
+
+<!-- livebook:{"break_markdown":true} -->
+
+### 3.1 Pattern matching
+
+As mentioned in chapter 2, the `=` operator isn't an assignment as I know it to be. In the expression `a = 1`, I'm binding the variable `a` to the value `1`. the `=` operator is called the *match operator*, and the assignment-like expression is an example of *pattern matching*
+
+Pattern matching is a very important concept in Elixir. It's a feature that make manipulating more complex variables (e.g, tuples and lists) a lot easier. And less  obvioiusly, it will allow me to write elegant, declaritive-like conditionals and loops. I'll see what this means by the end of this chapter; in this section, I'll look at the basic mechanical workings of pattern matching.
+
+First the match operator itself.
+
+<!-- livebook:{"break_markdown":true} -->
+
+#### 3.1.1 The match operator
+
+So far, I've seen the most basic use of the match operator:
+
+```elixir
+person = {"Odalis", 52}
+```
+
+I saw this as something akin to an assignment before, but in Elixir reality, something more complex is happening here. At runtime, the left side of the `=` operator is **matched** to the right side. The left side is called the *pattern*, whereas on the right side, there is an expression that evaluates to an Elixir *term*.
+
+In this example, I matched the variable `person` to the right-side term `{"Odalis", 52}`. A variable ***always*** matches the right-side term, and it becomes *bounded* to the value at that term. This may seem a bit theoretical, but seen in more complex use cases and the match operator mental model starts to become more evident. Such as with tuples.
+
+<!-- livebook:{"break_markdown":true} -->
+
+#### 3.1.2 Matching tuples
+
+The following is an example demonstrating basic pattern matching of tuples:
+
+```elixir
+{name, age} = {"Kevin", 49}
+```
+
+This expression assumes that the right-side term is a tuple of two elements. When the expression is evaluated, the variables `name` and `age` are **bound** to the corresponding elements of the tuple. I can verify this by inspecting these variables:
+
+```elixir
+IO.inspect(name)
+IO.inspect(age)
+```
+
+This feature is usefule when I call a function that returns a tuple and I want to bind individual elements of that tuple to separate variables. The following example uses the Erlang function `:calendar.local_time/0` to get the current date **and** the time:
+
+```elixir
+{date, time} = :calendar.local_time()
+```
+
+The date and time are also tuples, which I can further decompose as follows:
+
+```elixir
+{year, month, day} = date
+{hour, minute, second} = time
+```
+
+Now what if the right side doesn't correspond to the pattern? The match fails and an error is raised:
+
+```elixir
+{name, age} = "This can't match"
+```
+
+**Note**: I haven't yet covered the error-handling mechanisms in Elixir as they'll come in chapter 8 of this book. For now though, suffice it to say that *raising* an error works about the same as it does in classical exception mechanisms in mainstream languages. When an error is raised, control is immediately transferred to code somewhere upstream, which catches the error (assuming such code exists).
+
+Finally, it's worth noting that, just like any other expression, the match expression also returns a value. The result of a match expression is always the right-side term I'm matching against:
+
+```elixir
+{name, age} = {"Kelen", 20}
+```
+
+#### 3.1.3 Matching constants
+
+Matching isn't confined to destructuring tuple elements to individual variables. Surprisingly enough, even constants are allowed on the left side of the match expression:
+
+```elixir
+1 = 1
+```
+
+I recall that the match operator `=` tries to match the right-side term to the left-side pattern. In the example, I try to match the pattern `1` to the term `1`. Obviously, this matches, and the result of the entire expression is the right-side term. *It's like Elixir is saying, "This is what matched correctly, Here you go..."*. The example isn't very practical, but it illustrates that I can place constants to the left of the  `=`, whcih proves that `=` is ***not*** an assignment operator.
+
+Constants are much more useful in compound matches. For example, tuples are sometimes used to group various fields of a record. the following snipped creates a tuple that holds a person's name and age:
+
+```elixir
+person = {:person, "Xavier", 17}
+```
+
+The first element is a constant atom `:person`, which I can use to denote that this tuple represents a person. later, I can rely on this knowldge and retrieve individual attributes of the person:
+
+```elixir
+{:person, name, age} = person
+```
+
+Here I can expect the right-side term to be a three-element tuple, with its first element having a constant value of `:person`. After the match, the remaining elements of the tuple are bound to the variables `name` and `age`, which I can easily inspect and verify:
+
+```elixir
+IO.inspect(name)
+IO.inspect(age)
+```
+
+This is a very common idiom in Elixir. Many functions from Elixir and Erlang return either `{:ok, result}` or `{:error, reason}`. *I don't know if Go took this idea from Erlang, but its very similar to its pattern of return multiple values, one of which being an error to check*. For example, imagining my system relies on a configuration file and expects it to always be available. I can read the file contents with the help of `File.read/1`:
+
+```elixir
+{:ok, contents} = File.read("my_app.config")
+```
+
+In that single line of code, three distinct things are happening:
+
+* An attempt to open and read the file my_app.config takes place
+* If the attempt succeeds, the file contents will be extracted to the variable `contents`
+* If the attempt fails, which it does here, an error is raised. This happens because the result of `File.read` is a tuple in the for `{:error, reason}`, so the match to `{:ok, contents}` doesn't match.
+
+By using constants in patterns, I can tighten the match, ensuring some aprt of the right side has a specific value.
+
+<!-- livebook:{"break_markdown":true} -->
+
+#### 3.1.4 Variables in patterns
