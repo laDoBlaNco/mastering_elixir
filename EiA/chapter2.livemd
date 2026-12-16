@@ -1,0 +1,323 @@
+# 2 Building Blocks
+
+## Chapter 2 Intro
+
+### Introduction
+
+This chapter covers:
+
+* Using the iex
+* Working with variables
+* Organizing my code
+* Understanding the type system
+* Working with operators
+* Understanding the runtime
+
+It's time to start learning about Elixir. The chapter presents the basic building blocks of the language, such as modules, functions, and the type system. This will be a somewhat lengthy, not particularly exciting, tour of the language features, but the material presented here is important because it prepares the stage for exploring more interesting, higher-level concepts.
+
+Before I start though, I need to ensure that I have Elixir and Erlang installed. With that done, I can start a quick tour of Elixir, starting with the iex
+
+<!-- livebook:{"break_markdown":true} -->
+
+#### 2.1 The interactive shell
+
+The simplest way to experiment and learn about a language's features is through the interactive shell.
+
+```elixir
+1+2
+```
+
+***Note***: Everything in Elixir is an expression that has a return value. This includes not only function calls but also constructs like `if` and `case`.
+
+```elixir
+2 * (
+  3 + 1
+)/4
+```
+
+#### 2.2 Working with variables
+
+Elixir is a dynamic programming language, which means I don't explicityly declare a variable or its type. Instead, the variable type is determined by whatever data it contains at the moment. In Elixir, assignment is called *binding*
+
+```elixir
+monthly_salary = 10000
+```
+
+```elixir
+monthly_salary * 12
+```
+
+```elixir
+valid_variable_name = 7
+also_valid_1 = 7
+validButNotRecommended = 7
+NotValid = 7
+```
+
+Interesting how the error of using a badly formatted is a match error. This means that pattern matching is used to ensure we have the right syntax for variables 🤔
+
+```elixir
+valid_name? = "also valid"
+also_ok! = "also ok"
+```
+
+```elixir
+# rebounding of variables
+monthly_salary = 10000
+IO.inspect(monthly_salary)
+monthly_salary = 11000
+IO.inspect(monthly_salary)
+```
+
+**Note** I should always keep in mind that data is immutable. Once a memory location is occupied with data, it can't be modified until it's released. But variables ***can*** be rebound, which makes them point to a different memory location. For the untrained mixer, this could look like the data is mutable, but variables are mutable, the data they point to is not.
+
+<!-- livebook:{"break_markdown":true} -->
+
+### 2.3 Organizing my code
+
+Due to the immutable nature of elixir data, a typical Elixir program consists of many small functions. Multiple functions are organized into modules. So functions and modules are like methods in classes for OOP.
+
+#### 2.3.1 Modules
+
+A module is a collection of functions, somewhat like a namespace. **Every** Elixir function ***must*** be defined inside a module.
+
+```elixir
+# calling a function of a module 
+# ModuleName.function_name(args)
+IO.puts("Hello World!")
+```
+
+```elixir
+# defining a module we use defmodule and then
+# def for the function
+defmodule Geometry do
+  def rectangle_area(a,b) do
+    a * b
+  end
+end
+```
+
+```elixir
+Geometry.rectangle_area(6,7)
+```
+
+A module must be defined in a single file. A single file can though have several module definitions, though its not always recommended.
+
+A module name must follow certain rules as well. It starts with an uppercase letter and is usually written in camel case only. A module name can consist of alphanumeric chars, underscores, and the dot(.) character. Usually used to organize modules hierarchically in different folders of a project lib folder.
+
+**Note** there is nothing special about the `.` character. It's just one of the allowed chars in a module name. The compiled version doesn't record any hierarchical relations between modules.
+
+<!-- livebook:{"break_markdown":true} -->
+
+#### 2.3.2 Functions
+
+A function must always be a part of a module. Function names follow the same conventions as variables: they start with lowercase letters or underscores and are followed by a combination of alphanumerics and underscores.
+
+They can also end with `?` and `!`. The `?` is often used to indicate a predicate function that returns either `true` or `false`. Placing the `!` at the end of a name indicates that it may raise a runtime error.
+
+```elixir
+# a function with no arguments can have the () omitted
+defmodule Program do
+  def run do
+    
+  end
+end
+```
+
+**Note**: Given that there is no explicit return, it might be asked how complex functions work. This will be covered in detail in chapter 3, where I'll learn about branching and conditional logic based on pattern matching. The general rule is to keep functions short and simple, which makes it easy to compute the result and return it from the last expression.
+
+<!-- livebook:{"break_markdown":true} -->
+
+If a function only had a single expression (*one-liner*), than there is a condensed form
+
+```elixir
+defmodule Geometry2 do
+  def rectangle_area(a,b),do: a*b
+end
+area = Geometry2.rectangle_area(3,2)
+IO.inspect(area)
+
+# this is also legal ()s optional, but not always readable
+Geometry2.rectangle_area 3,2
+```
+
+Functions in the same module don't need the module prefix
+
+```elixir
+defmodule Geometry3 do
+  def rectangle_area(a,b) do
+    a * b
+  end
+
+  def square_area(a) do
+    rectangle_area(a,a)
+  end
+end
+```
+
+Given Elixir is functional, we can use the |> `pipe operator` to combine functions, passing the result of one as the first argument of the next.
+
+```elixir
+-5 |> abs() |> Integer.to_string() |> IO.puts()
+```
+
+```elixir
+# same as
+IO.puts(Integer.to_string(abs(-5)))
+```
+
+```elixir
+# arguablly the |> version is more readable stacked
+# as is the industry convention
+-56
+|> abs()
+|> Integer.to_string()
+|> IO.puts()
+```
+
+#### 2.3.3 Function arity
+
+*Arity* describes the number of arguments a function receives. A function is uniquely identified by its containing module, name, and arity `Retangle.area/2`
+
+This is important because two functions with the same name but different arities are ***two different functions***
+
+```elixir
+defmodule Rectangle do
+  def area(a),do: area(a,a)
+  def area(a,b),do: a*b
+end
+
+IO.inspect(Rectangle.area(5))
+IO.inspect(Rectangle.area(5,6))
+```
+
+A lower-arity function is implemented in terms of a higher-arity one. This pattern is so frequent that Elixir allows us to specify defaults for arguments by using the \\\ operator followed by the arguments default value.
+
+```elixir
+defmodule Calculator do
+  def add(a,b\\0),do: a+b
+end
+
+# this actually compiles to two functions a shown
+# below
+defmodule Calculator2 do
+  def add(a),do: add(a,0) # in terms of the higher-arity version
+  def add(a,b),do: a+b 
+end
+```
+
+```elixir
+# we can do any combo of arguments and from left
+# to right it will always be in terms of the higher-
+# arity function
+defmodule MyModule do
+  def fun(a,b\\1,c,d\\2) do
+    a + b + c + d
+  end
+end
+
+# This generates 3 functions:
+defmodule MyModule2 do
+  def fun(a,c),do: fun(a,1,c,2)
+  def fun(a,b,c),do: fun(a,b,c,2)
+  def fun(a,b,c,d),do: a+b+c+d
+end
+
+```
+
+**Note** Because arity distinguishes multiple functions of the same name, there is no way in Elixir to have variadic functions.
+
+<!-- livebook:{"break_markdown":true} -->
+
+#### 2.3.4 Function visibility
+
+When I define a function using the `def` macro, the function is made *public* -- it can be called by anyone else. In Elixir terminology, it's said that the function is *exported*. I can also use the `defp` macro to make the function *private*. A private function can be used only inside the module it's defined in.
+
+```elixir
+defmodule TestPrivate do
+  def double(a) do
+    sum(a,a)
+  end
+
+  defp sum(a,b) do
+    a + b
+  end
+end
+TestPrivate.double(3)
+```
+
+```elixir
+TestPrivate.sum(3,4) #undefined private
+```
+
+#### 2.3.5 Imports and aliases
+
+Calling functions from another module can sometimes be cumbersome because I need to reference the module name. If my module often calls functions from a specific module, I can import that other module into my own. Importing a module allows me to call its ***public*** functions without prefixing them with the module name
+
+```elixir
+defmodule MyModule3 do
+  import IO
+  def my_function do
+    puts "calling imported function"
+  end
+end
+MyModule3.my_function()
+```
+
+```elixir
+# another expression is alias, making it possible
+# to reference a module under a different name
+defmodule MyModule4 do
+  alias IO,as: MyIO
+  def my_function do
+    MyIO.puts("Calling imported and aliased functions")
+  end
+end
+MyModule4.my_function()
+
+# If the alias is the last part of a module name
+# such as Geometry.Rectangle -> Rectangle, Elixir
+# will allow this with out ,as:
+# alias Geometry.Rectangle ...
+
+```
+
+#### 2.3.6 Module Attributes
+
+The purpose of module attributes is twofold:
+
+* they can be used as compile-time constants
+* and I can register any attribute that can be queried at runtime
+
+```elixir
+defmodule Circle do
+  @pi 3.14159
+
+  def area(r),do: r*r*@pi
+  def circumference(r),do: 2*r*@pi
+end
+
+IO.inspect(Circle.area(1))
+IO.inspect(Circle.circumference(1))
+```
+
+The important thing about @pi is that it exists only during the compilation fo the module, when the references to it are inlined.
+
+Moreover, an attribute can be registered, which means it will be stored in the generated binary an can be accessed at run time. Elixir registers some module attributes by default. For example, the attributes @moduledoc and @doc can be used to provide documentation for modules and functions
+
+```elixir
+defmodule Circle2 do
+  @moduledoc "Implements basic circle functions"
+  @pi 3.14159
+
+  @doc "Computes the area of a circle"
+  def area(r),do: r*r*@pi
+
+  @doc "Computes the circumference of a circle"
+  def circumference(r),do: 2*r*@pi
+end
+
+
+```
+
+The underlying point is that registered attributes can be used to attach meta information to a module, which can then be used by other elixir (and even Erlang) tools. One such use is *type specifications*.

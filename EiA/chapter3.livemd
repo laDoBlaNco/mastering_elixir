@@ -129,3 +129,288 @@ By using constants in patterns, I can tighten the match, ensuring some aprt of t
 <!-- livebook:{"break_markdown":true} -->
 
 #### 3.1.4 Variables in patterns
+
+Whenever a variable name exists in the left-side pattern, as I've mentioned before, it **always** matches the corresponding right-side term. Additionally, the variable is bound to the term it matches. *This reminds me of or highlights function argument binding and how pattern matching concept is seen throughout Elixir*
+
+Occasionally, I won't be interested in a value from the right-side term, but I'll still need to match on it. For example, let's say I want to get the current time of day. I can sue the same function `:calendar.local_time/0`, which returns a tuple; `{date, time}`. But I'm not interested in the date, so I don't watn to store it in a variable and then not use it. I can then use the *anonymous variable* `_`:
+
+```elixir
+{_,time} = :calendar.local_time()
+time
+```
+
+When it comes to matching, the anonymous variable works just like a named variable; it matches ***any*** right-side term. But the value of the term ***isn't*** bound to any variable.
+
+I can also add a descriptive name after the underscore character:
+
+```elixir
+{_date,time}  = :calendar.local_time()
+_date
+```
+
+The `_date` is regarded as an anonymous variable because its name starts with an underscore. Technically speaking, I can use that variable in the rest of the program, but the compilerr will complain.
+
+Patterns can also be arbitrarily nested. Taking the example further, Let's say I only want to retrieve the current hour of the day:
+
+```elixir
+{_,{hour,_,_}} = :calendar.local_time()
+hour
+```
+
+A variable can be referenced multiple times in the same pattern. In the following expressions, I expect an RGB triplet with the same number of each component.
+
+```elixir
+{amt,amt,amt} = {127,127,127}
+```
+
+```elixir
+{amt,amt,amt} = {127,127,1}
+```
+
+If we get something that doesn't have the same number repeated 3 times, we get a MatchError.
+
+Its  good to **Note** that this pattern doesn't work in the reverse. O sea, we can't match for specific differences and expect it to match. As the variables are different it'll simply use those to bind.
+
+<!-- livebook:{"break_markdown":true} -->
+
+And sometimes, I'll need to match against the **contents** of the variable. For this purpose, the *pin operator* `^` is provided.
+
+```elixir
+expected_name = "Odalis"
+{^expected_name,_} = {"Bob",49}
+```
+
+Using `^expected_name` in patterns indicates I expect the *value* of the variable `expected_name` to be an appropiate position in the right-side term. In this example, it would be the same as if I used the hardcoded pattern (`{"Odalis",_}=...`). Therefore, the match fails.
+
+Notice that the pin operator doesn't bind the variable. I expect that the variable is already bound to a value, and try to match against that value. So...
+
+```elixir
+{^new_variable_for_name,_} = {"Kevin",49}
+```
+
+we get a compilation error if we try to use `^` with a new variable that has never been bound to any value.
+
+<!-- livebook:{"break_markdown":true} -->
+
+#### 3.1.5 Matching lists
+
+List matching works similarly to tuples. The following example decomposes a three-element list: (*this stuff is very similar to JS destructuring which is probably copied from Elixir or one of Elixir's predecesors*):
+
+```elixir
+[first,second,third] = [1,2,3]
+```
+
+and of course, jthe previously mentioned pattern techniques still work as well:
+
+```elixir
+[1,second,third] = [1,2,3]
+[first,first,first] = [1,1,1]
+[first,second,_] = [1,2,3]
+[^first,second,_] = [1,2,3]
+```
+
+Matching lists is more often done by relying on their *recursive* nature. Remembering from chapter 2 that each nonempty list is a recursie structure using *cons cells* concept from lisp in the form of `[head|tail]`. I can use pattern matching to put each of these two elements into separate variables as well:
+
+```elixir
+[head|tail] = [1,2,3,4,5]
+IO.inspect(head)
+IO.inspect(tail)
+```
+
+If I need only one element of the `[head|tail]` pair, I can use the anonymous variable. Here's an **inefficient** way of calculating the smallest element in the list:
+
+```elixir
+[min|_] = Enum.sort([3,2,5,7,1])
+min
+```
+
+First, I sort the list, and then, with the pattern `[min|_]`, I take only the head of the (sorted) list. Note that this could also be done with the `hd` function mentioned in chapter 2. In fact, in this case, `hd` would be more elegant. The pattern `[head|_]` is more useful when pattern-matching function arguments, as I'll see later
+
+<!-- livebook:{"break_markdown":true} -->
+
+#### 3.1.6 Matching maps
+
+To match a map, I can use the following syntax:
+
+```elixir
+%{name: name, age: age} = %{name: "Odalis",age: 52}
+IO.inspect(name)
+IO.inspect(age)
+```
+
+When matching a map, the left-side pattern doesn't need to contain all the keys from the right-side, *as it does in the other example structures I've seen*:
+
+```elixir
+%{age: age} = %{name: "Xavier",age: 17}
+age
+```
+
+This makes me wonder a bit about the purpose of such a partial-matching rule. Why is it different than the rest? Maps are frequently used to represent structured data. (***NOTE** In fact I saw in one example from the livebook get-started page where `structs` are very much related to maps. So this falls right in line*). In such cases, I'll often be interested  in only some  of the map's fields. for example, in the previous snippet, I just wanted to get the `age` field, ignoring everything else. The partial-matching rule allows me to do exactly that without all the unecessary boilerplate.
+
+Of course, even in this partial-match, a match will fail if the pattern contains a key that's not in the term:
+
+```elixir
+%{age: age, works_at: works_at} = %{name: "Kelen",age: 20}
+```
+
+#### 3.1.7 Matching bitstrings and binaries
+
+While I won't see bitstrings and pure binaries much in this book, it is worth mentioning some basic matching syntax. Remembering that a *bitstring* is a just a chunk of bits, and a *binary* is a special case of a bitstring that's ***always*** aligned to the size of a byte.
+
+With that in mind, to match a binary, I need to use syntax similar to creating one:
+
+```elixir
+binary = <<1,2,3>>
+<<b1,b2,b3>> = binary
+
+IO.inspect(b1)
+IO.inspect(b2)
+IO.inspect(b3)
+```
+
+This exaample matches on a three-byte binary and extracts individual bytes to a separate variable.
+
+The following example takes the binary apart by taking its first byte into one variable and the rest of the binary into another
+
+```elixir
+<<b1,rest::binary>> = binary
+IO.inspect(b1)
+IO.inspect(rest)
+```
+
+So, my next question is about this syntax. `rest::binary` states that I expect an arbitrarily sized value. I can even extract separate bits or groups of bits. The following example splits a single byte into two four-bit values:
+
+```elixir
+<<a::4,b::4>> = <<155>>
+IO.inspect(a)
+IO.inspect(b)
+```
+
+Pattern `a::4` states that I expect a four-bit value. In the example, I put the first four bits into variable `a` and the other four bits into variable `b`. Because the number 155 is represented as 10011011 in binary, I get values of `9` (1001 in binary) and `11` (1011 in binary).
+
+Matching bitstrings and binaries is immensly useful when I'm trying to parse packed binary content that comes from a file, an external device, or a network. In such situations, I can use binary matching to extract separate bits and bytes elegantly.
+
+As mentioned, the examples in this book won't need this feature. But still, it's good to take note of binaries and pattern matching, in case the need arises at some point.
+
+<!-- livebook:{"break_markdown":true} -->
+
+#### Matching Binary Strings
+
+Remembering that strings are just binaries, I can use binary matching to extract individual bits and bytes from a string:
+
+```elixir
+<<b1,b2,b3>> = "ABC"
+IO.inspect(b1)
+IO.inspect(b2)
+IO.inspect(b3)
+```
+
+The variables `b1`, `b2`, and `b3` hold corresponding bytes from the string I matched on. This isn't very useful though, espcially if I'm dealing with Unicode strings. Extracting individual characters is better done using functions from the `String` module.
+
+A more useful pattern is to match the beginning of the string:
+
+```elixir
+command = "ping www.example.com"
+"ping " <> url = command
+url
+```
+
+So what did I just do here? In this example, I construct a string that holds a `ping` command. When I then right `"ping " <> url = command`, I'm stating the expectation that a `command` variable is aa binary string starting with `"ping "`. And since that's all on the left-side of the match operator, its the pattern. If this matches, the rest of the string is bound to the variable `url`.
+
+<!-- livebook:{"break_markdown":true} -->
+
+#### 3.1.8 Compound matches
+
+I've already seen this, but it's good to make the model explicit mentally. Patterns can be arbitrarily nested, as in the following contrived example:
+
+```elixir
+[_,{name,_},_] = [{"Kevin",49},{"Odalis",52},{"Kelen",20}]
+name
+```
+
+In this example, the term being matched is a list of three elements. Each element is a tuple representing a person,consisting of two fields: the person's name and age. The match extracts the name of the second person in the list.
+
+Another interesting feature is *match chaining*. But before seeing how that works, I need to understand *match expressions* in more detail.
+
+A *match expression* has this general form:
+
+`pattern = expression`
+
+As I've seen in examples, I can place any expression on the right side of the `=`:
+
+```elixir
+a = 1 + 3
+```
+
+But let's break this down here:
+
+1. The expression on the right side is *evaluated*
+2. The *resulting value* is the term matched against the right-side pattern
+3. Variables from the pattern are bound
+4. The result of the match expression is the result of the right-side expression term. Again its as if elixir is saying, *"Your term passed the match test, so here you go"*.
+
+An important consequence of this is that match expressions can then be chained:
+
+```elixir
+a = b = 1 + 3
+```
+
+In this (not so useful) example, the following is happening:
+
+1. The expression `1 + 3` is evaluated
+2. The result `4` is matched against the pattern `b`
+3. The result of the *inner (like an inner loop)* match (which again is 4) is matched against the pattern a and returned.
+
+Consequently, both `a` and `b` have the value `4`
+
+As seen, ()s are optional, and any developers omit them in this case
+
+```elixir
+IO.inspect(a)
+IO.inspect(b)
+```
+
+This yields the same result because the `=` opertor is right-associative.
+
+Now I'll look at a more useful example. The function `:calendar.local_time/0`.
+
+```elixir
+:calendar.local_time()
+```
+
+Let's say I want to retrieve the functions total result (datetime) as well as the current hour of the day. Here's how to do it in a single compound match. Keeping in mind what the return values being passed to the next match are. ***Very similar to function or method chaining but in reverse 🤓***
+
+```elixir
+date_time = {_,{hour,_,_}} = :calendar.local_time()
+IO.inspect(date_time)
+IO.inspect(hour)
+```
+
+This works because the result of a pattern match is ***always*** the result of the term being matched  (whatever is on the right side of the match operator),*if it passes the match test*. I can successively match against the result of that term and extract different parts that I'm interested in.
+
+<!-- livebook:{"break_markdown":true} -->
+
+#### 3.1.19 General behavior
+
+I'm almost done with the basic pattern-matching mechanics. I've worked through a lot of examples, so here is a formalized behavior:
+
+The pattern-matching expression consists of two parts:
+
+* the *pattern* (left side)
+* the *term* (right side)
+  In a match expression, there is an attempt to match the *term* to the *pattern*.
+
+If the match succeeds, all variables in the *pattern* are bound to the corresponding values from the *term*. The result of the entire expression is the entire *term* I matched, if and only if it passes the match test. If the match fails, an error is raised.
+
+Therefore, in a pattern-matching expression, I perform two different tasks:
+
+* I assert my expecations about the right-side term. If these expectations aren't met, an error is raised.
+* If met, I bind some parts of the term to the variables in the pattern.
+
+Finally, it's worth mentioning that I haven't seen all possible patterns here yet. For a more detailed reference, I can refer to the official documentation [Patterns and Guards](https://elixir.hexdocs.pm/patterns-and-guards.html)
+
+The match operator `=` is just one example in which pattern matching can be used. ***Pattern matching powers many other kinds of expressions, and it's especially powerful when used in functions***.
+
+<!-- livebook:{"break_markdown":true} -->
+
+### 3.2 Matching with functions
