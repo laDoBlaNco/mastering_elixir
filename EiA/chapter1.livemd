@@ -30,3 +30,41 @@ Erlang has recently gained more attention. It powers various large systems such 
 <!-- livebook:{"break_markdown":true} -->
 
 #### 1.1.1 High availabiltiy
+
+Erlang was specifically created to support the development of highly available systems -- systems that are always online and provide a service to their clients even when faced with unexpected circumstances. Now on the surface, this may seem simple, but as I'm finding out, many things can go wrong in production. To make systems work 24/7 without any downtime, I must first tackle some technical challengs:
+
+* *Fault Tolerance* - ***A system must keep working when something unforeseen happens.*** Unexpected errors occur, bugs creep in, components occasionally fail, network connections drop, or the entire machine where the system is running crashes. Whatever happens, I want to localize the effect of an error as much as possible, recover from the error, and keep the system running and providing service.
+* *Scalability* - ***A system should be able to handle any possible load.*** Of course, I won't/can't by tones of hardware just in case the entire planet's population **might** start using my system someday, but I should be able to respond to a load increase by adding mroe hardware resources without any software intervention. Ideally, this should be possible ***without a system restart.***
+* *Distribution* - ***To make a system that never stops, I need to run it on multiple machines.*** This promostes the overall stability of the system: if a machine is taken down, another one can take over. Furthermore, this will give me the means to scale horizontall -- I can address load increase by adding more machines to the syste, thus adding work units to support the higher demand.
+* *Responsiveness* - ***It goes without saying that a system should always be reasonable fast and responsive.*** Request handling shouldn't be drastically prolonged, even if the load increases or unexpected errors happen. In particular, occasional lengthy tasks shouldn't block the rest of the system or have a significant effect on performance.
+* *Live Updates* - ***In some cases, I'll want to push a new version of my software without restarting any servers.*** For example, in a telephone system, I wouldn't want to disconnect established calls while I upgrade the software, right?!
+
+If I manage to handle all of these challenges, the system will truly become highly available and be able to constantly provide service to my users, rain or shine.
+
+Well, Erlang provides the tools to address these challenges -- that's what is was built for. A system can gain all of these properties and, ultimately, become highly available through the power of the Erlang concurrency model. Now I'll will get a chance to look at how concurrency works in Erlang.
+
+<!-- livebook:{"break_markdown":true} -->
+
+#### 1.1.2 Erlang Concurrency
+
+Concurrency is at the heart and soul of Erlang systems. Almost every nontrivial Erlang-based production system is hightly concurrent. Even the programming language is sometimes called a *concurrency-oriented language*. Instead of relying on heavyweight threads and OS processes, Erlang takes concurrency into its own hands.
+
+The basic concurrency primitive is called an *Erlang process* (not to be confused with OS processes or threads), and typical Erlang systems run thousands, or even millions, of such processes. The Erlang virtual machine, called *Bogdan/Björn Erlang Abstract Machine* (BEAM), uses its own schedulers to distribute the execution of the processes over the available  CPU cores, thuse parallelizing execution as much as possible. The way processes are implemented provides many benefits:
+
+* **Fault Tolerance** - Erlang processes are completely isolated from each other. They ***share no memory***, and a crash of one process doesn't cause a crash of other processes. *(This reminds me of the Rob Pike Go proverb, "Don't communicate by sharing memory, share memory by communicating". I wonder if he got that from the Erlang model or one of its predecessors 🤔🤔)*. This will help me isolate the effect of an unexpected error. If something bad happens, it has only a local effect. Moreover, Erlang provides me with the means *to detect a process crash* and do something about it; typically, I'll want to start a new process in place of the crashed one.
+
+* **Scalability** - Sharing no memory, processes communicate via asynchronous messages *(again Im reminded of Rob Pike here)*. This means there are no complex synchronization mechanisms, such as locks, mutexes, or semaphores. Consequently, the interaction between concurrent entities is much simpler to develop and understand.
+
+  Typical Erlang systems are divided into a large number of concurrent processes, which cooperate together to provide the complete service. The virtual machine can then efficiently parallelize the execution of processes as much as possible. Because they can take advantage of all avaiable CPU cores, this makes Erlang systems scalable.
+
+* **Distribution** - Communication between processes works the same way regardless of whether these processes reside on the same BEAM instance or on two different instances on two separate, remote computers. Therefore, a typical, highly concurrent, Erlang-based system is ***automatically*** reacy to be distributed over multiple machines. This, in turn, will give me the ability to scale out -- to run a cluster of machines that share the total system load. Additionally, running on multiple machines makes the system truly reliant, as mentioned highlighted previously; if one machine crashes, others can take over.
+
+* **Responsiveness** - The runtimeis specifically tuned to promote teh overall responsiveness of the system. I've seen how Erlang takes the execution of multiple processes into its own hands by employing dedicated schedulers that interchangeably execute many Erlang processes. A scheduler is preemptive -- it gives a small execution window to each process and then *pauses it* and runs another process. Because the execution window is small, a single long-running process won't/can't block the rest of the system. Furthermore, I/O operations are internally delegated to separate threads, or a kernel-poll service (similar to something like NodeJS) of the underlying OS is used, if available. This means any process that waits for an I/O operation to finish won't block the execution of other processes
+
+  Even garbage collection is specifically tuned to promote system responsiveness. Recall that processes are completely isolated and share no memory. This allows ***per-process garbage collection***; instead of stopping the entire system, each process is individually collected, as needed. Such collections are much quicker and don't block the entire system for long periods of time. In fact, in a multicore system, it's possible for one CPU core to run a short garbage collection while the remaining cores are doing standard processing.
+
+As I can see, concurrency is a crucial element in Erlang, and it's related to more than just parallelism. Owing to the underlying implementation, concurrency promotes fault tolerance, distribution, and system responsiveness. Typical Erlang systems run many concurrent tasks, using thousands or even millions of processes. This can be especially useful when I start developing server-side system, which can often be implemented completely in Erlang.
+
+<!-- livebook:{"break_markdown":true} -->
+
+#### 1.1.3 Server-Side Systems
