@@ -1,7 +1,32 @@
 # 1 First Steps
 
-## Section
+## First Steps
 
-```elixir
+### Introduction:
 
-```
+* An overview of Erlang
+* The benefits of Elixir
+
+This marks the beginning of my journey into the world of Elixir and Erlang, two efficient and useful technologies that can significantly simplify the development of large, scalable systems. I'm reading (and writing) this book to learn about Elixir. But because Elixir is built on top of Erlang and depends heavily on it, I should first learn a bit about what Erlang is and the benefits it offers. So first, a brief, high-level look at Erlang.
+
+<!-- livebook:{"break_markdown":true} -->
+
+### 1.1 About Erlang
+
+Erlang is a development platform for building scalable and reliable systems that constantly provide service with little or no downtime. This is a bold statement, but it's exactly what Erlang was made for. Conceived in the mid-1980s by Ericson, a Swedish telecom giant, Erlang was driven by the needs of the company's own telecom systems, where properties like reliability, responsiveness, scalability, and constant availability were imperative. A telephone network should always operate regardless of the number of simultaneous calls, unexpected bugs, or hardware and software upgrades take place.
+
+Despite being originally built for telecom systems, Erlang is in ***no way*** specialized for this domain. It doesn't contain explicit support for programming telephones, switches, or other telecom devices. Instead, Erlang is a general-purpose development platformt hat provides special support for technical, nonfunctional challenges, such as concurrency, scalability, fault tolerance, distribution, and high availability.
+
+In the late 1980s and early '90s, when most software was desktop-based, the need for high availability was limited to specialized systems, such as telecoms. Today though, I face a much different situation and endgame: the focus is on the internet and the web, and most applications are driven and supported by a server system that processes requests, crunches data, and pushes relevant information to many connected clients. Today's popular systems are more about communication and collaberation; examples include social networks, content management systems, on-demand multimedia, and multiplayer games.
+
+These systems have *some* nonfunctional requirements in common. The system must be responsive, regardless of the number of connected clients. The effects of unexpected errors must be minimal, instead of affecting the entire system. It's acceptable if an occasional request fails due to a bug, but it's a major problem if the entire system becomes completely unavailable. Ideally, the system should never crash or be taken down, not even for a routine software upgrade. It should always be up and running, providing service to its clients.
+
+Now these goals might seem difficult to reach, but they're imperative when building systems that people depend on. Unless a system is responsive and reliable, it will eventually fail to fulfill is purpose. Therefore, when building server-side systems, it's essential to make the system constantly available.
+
+This is the intended purpose of Erlang. High availabiltiy is explicitly supported via technical concepts, such as scalability, fault tolerance, and distribution. Unlike with most other modern developmeent platforms, these concepts were the main motiviation and driving force behind the developement of Erlang. The Ericsson team, led by Joe Armstrong, spent a couple of years designing, prototyping, and experimenting before creating the development platform. Its uses may have been limited in the early '90s, but today, almost any system can benefit from it.
+
+Erlang has recently gained more attention. It powers various large systems such as the WhatsApp messaging application, the Discord instant messaging platform, the RabbitMQ messgae queue, financial systems, and multiplayer backends, and has been doing so for more than three decades. It's truly a proven technology, both in time and scale. But what is the magic behind Erlang? I'll take a look at how Erlang can help me build highly available, reliable systems as a one man dev team.
+
+<!-- livebook:{"break_markdown":true} -->
+
+#### 1.1.1 High availabiltiy
