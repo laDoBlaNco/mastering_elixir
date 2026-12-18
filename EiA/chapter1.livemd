@@ -68,3 +68,70 @@ As I can see, concurrency is a crucial element in Erlang, and it's related to mo
 <!-- livebook:{"break_markdown":true} -->
 
 #### 1.1.3 Server-Side Systems
+
+Erlang can be used in various applications and systems. Tehre are examples of Erlang-based desktop applications, and it's often used in embedded environments. Its sweet spot, in the author's opinion, lies in server-side systems -- systems that run on one ore more servers and must serve many clients simultaneously. The term server-side ***system*** indicates that it's mroe than a simple server that processes requests. It's an *entire system* that, in addition to handling requests, must run various background jobs and manage some kind of server-wide in-memory state.
+
+A server-side system is often distributed on multiple machines that collaborate to produce business value. I could place different components on different machines, and also might want to deploy some components on multiple servers to achieve load balancing or support failover scenarios.
+
+This is where Erlang wil be able to make my life significantly simpler. By providing me with primitives to make my code concurrent, scalable, and distributed, it will allow me to implement the entire system completely in Erlang. Every component can be implented as an Erlang process, which makes the system scalable, fault-tolerant, and easy to distribute. By relying on Erlang's error-detection and recovery primitives, I can also further increase reliability and recover from unexpected errors.
+
+Let's think about a real-life example. The author had  been involved professionally in the development of two web servers, both having similar technical needs: serving a multitude of clients, handling long-running requests, managing server-wide in-memory state persisting data that must survive OS processes and machine restarts, and running background jobs.
+
+Server A is powered by various technologies, most of them well known in the community. There were specific reasons for using these technologies: each was introduced to resovle a shortcoming of those already present in the system. for example, Ruby on rails handles concurrent requests in separate OS processes. There was the need to share data between these different processes, so Redis was introduced. Similarly, MongoDB used to manage persisten frontend data, most often user-related information. Thus there's a rationale behind *every* technology used in server A, but the entire solution seems complex. Its not contained in a single project; the components are deployed separately, and it is n't trivial to start the entire system on a development machine. A development tool was needed to start the system locally.
+
+In contrast, server B accomplishes the same technical requirements while relying on a single technology, using plaftform features created specifically for these pruposes and proven in large systems. Moreover, the entire server is a single project that runs inside a single BEAM instance -- in production, ti runs inside only one OS process, using a handful of OS threads. Concurrency is handled completely by the Erlang scheduler, and the system is scalable, responseive, and fault tolerant. Because its implemented as a single project, the system is easier to manage, deploy, and run locally on the development machine.
+
+It's important though to notice that Erlang tools aren't always full-blown alternatives to mainstream solutions, such as web servers like NGINX, database servers like MongoDB and in-memory key-value stores like Redis. But Erlang will give me options, making possible to implement an initial solution using exclusively Erlang and resorting to alternative tech only when an Erlang soltuion isn't sufficient. this makes the entire system more homogeneous and, therefore, easier to develop and maintain.
+
+It's also worth noting that Erlang isn't an isolated island. It can run in-process code written in languages suc as C, C++, or Rust and can communicate with external components such as message queues, in-memory key-value stores, and external databases. Therefore, when opting for Erlang, I wont' be deprived of using existing third-party tech. Instead, I'll have the **option** of using them when they're called for rather than because my primary development platform doesn't give me a tool to solve my problems. Now that I've gone over Erlang's strengths and the areas in which it excels, let me take a closer look at what Erlang really is.
+
+<!-- livebook:{"break_markdown":true} -->
+
+#### 1.1.4 The Development Platform
+
+Erlang is more than a programming language. It's a full blown development platform consisting of four distinct parts:
+
+* the language
+* the virutal machine (BEAM)
+* the framework
+* the tools
+
+Erlang the language is the primary way of writing code that runs in the Erlang virtual machine. It's a simple, functional language with base concurrency primitives.
+
+Source code written in Erlang is compiled into bytecode that's then executed in the BEAM. This is where the true magic happens. The virtual machine will parallelize my concurrent Erlang programs and take care of process isolation, distribution, and the overall rsponsiveness of the system.
+
+The standard part of the release is a framework called *Open Telecom Platform* (OTP). Despite its somewhat misleading name, the framework has ***nothing to do with telecom systems***. It's a general-purpose framework that abstracts away many typical Erlang tasks, including:
+
+* Concurrency and distribution patterns
+* Error detection and recovery in concurrent systems
+* Packaging code into libraries
+* Systems deployment
+* Live code updates
+
+OTP is battle tested in many production servers and is such an integral part of Erlang that it's hard to draw a line between the two. Even the official distribution is called *Erlang/OTP*.
+
+The tools are used for serveral typical tasks, such as compiling Erlang code, starting a BEAM instance, creating deployable releases, running the interacive shell, connecting to the running BEAM instance, and so on. Both BEAM and its accompanying tools are cross-platform. I'll be able to run them on most mainstream operating systems, such as Unix, Linux, and Windows. The entire Erlang distribution is open source, and I can find the source on the [official site](https://www.erlang.org/) or on the [Erlang Github repository](https://github.com/erlang/otp). Ericsson is still in charge of the development process and releases of new versions once a year.
+
+<!-- livebook:{"break_markdown":true} -->
+
+#### 1.1.5 Relationship to Microservices
+
+Due to its concurrency model and how it is used to increase the availability of the system, Erlang is sometimes compared to microservices. So I'll spend a little time analyzing the similarities and differences between the two. For the purpose of this section, a servicde means a part of the system running in a separate OS process. Such a definition is oversimplified and very mechanical, but it's sufficient for my needs here. Splitting the system into multiple services can improve system fault tolerance and scalability. Because the system is powered by multiple OS processes, if one crashes, ti will have a smaller effect on the entire system. Furthermore, the services can be spread out across multiple machines, which makes th system more resilient against hardware failures. Finally, running multiple instances of services makes the system horizontally scalable.
+
+At first glance, it seems I can get all the benefits of Erlang by splitting the system into micro services then, especially if I keep the services smaller in size and scope.
+
+While it is true that there is some overlap between microservices and Erlang concurrency, it's worth pointing out that the latter leads to much more fine-grained concurrency. For example, in an online multiplayer game, I'd run at least one process per each participating player as well as per game session. This would improve the system responsiveness, provide the potential for vertical scalability, and increase fault tolerance.
+
+This really can't be simulated with microservices alone since it would require too many OS processes. Instead, I'd typically have one service instance manage multiple activities. To improve the responsiveness and vertical scalability, I'd need to use a combination of nonblocking I/O and OS-level concurrency (e.g., runa a few instances of the service on each machine). To improve fault tolerance, I'd need to reach for defensive coding, manually placing `try...catch` or similar constructs all over the code. The end result is more complicated code with inferior guarantees.
+
+On the other hand, microservices offer some important benefits as well, that aren't easily achieved with BEAM. In particular, the ecosystem developed around the practice including tools such as Docker and Kubernetes, significantly simplifies the operational tasks, such as deployment, horizontal scaling, and coarse-grained fault tolerance. In theory, I would be able to get those benefits from using BEAM alone, but it would require a lot of low-level manual work.
+
+Therefore BEAM concurrency and microservices complement each other well, and they are often used together, in practice. Packaging a BEAM-powered service into a Docker container is possible and straight-forward. Once the service is containerized, I will be able to easily deploy it to some managed environment, such as a Kubernetes cluster.
+
+Owing to its concurrency model, Erlang will give me a lot of flexibility when choosing the my architecture, without forcing me to compromise the availability fo the system. I can opt for a coarser-grained  split, using only a few services aligned with the organization structure. In many cases, a plain monolith deployed to a PaaS, such as Heroku, Fly.io, or Gigalixir, will suffice. If that stops being the case, perhaps becasue the system grows in size and complexity, I can also gradually move to the microservices architecture.
+
+That conludes the story of Erlang. But if Erlang is so great, why do I need to learn Elixir??? The next section aims to answer that question.
+
+<!-- livebook:{"break_markdown":true} -->
+
+### 1.2 Abount Elixir
