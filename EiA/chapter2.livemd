@@ -47,6 +47,8 @@ monthly_salary = 10000
 monthly_salary * 12
 ```
 
+<!-- livebook:{"continue_on_error":true} -->
+
 ```elixir
 valid_variable_name = 7
 also_valid_1 = 7
@@ -245,6 +247,8 @@ defmodule TestPrivate do
 end
 TestPrivate.double(3)
 ```
+
+<!-- livebook:{"continue_on_error":true} -->
 
 ```elixir
 TestPrivate.sum(3,4) #undefined private
@@ -459,6 +463,26 @@ This physical design creates the classic BEAM tradeoff you will run into in real
 * Hard table limit: By default, the VM allows up
   to 1,048,576 ($2^{20}$) atoms (configurable at startup via the Erlang +t flag). Calling String.to_atom/1 on untrusted or unbounded dynamic data—such as raw HTTP query parameters, JSON keys, or user-submitted text—will eventually fill the table and crash the whole VM. For dynamic input, keep values as strings (binaries) or use String.to_existing_atom/1 when mapping onto a fixed set of known atoms.
 
+##### 1. What Atoms Buy You Beyond Memory
+
+* $O(1)$ comparisons and faster dispatch: Comparing "timeout" == "timeout" requires walking through bytes (or lengths plus hashes/bytes). Comparing :timeout == :timeout compares two single-word immediate integers. Because Elixir and Erlang dispatch almost everything via pattern matching—tagged tuples ({:ok, data}), GenServer messages ({:call, from, req}), and state-machine labels—the BEAM compiler can lower multi-clause atom matches into cheap integer checks or jump tables rather than string comparisons.
+* Tiny, GC-free values in messages: Atoms are immediate terms (like small integers), so sending :error across a process boundary copies a single machine word with no character buffer allocated on the sender's or receiver's heap and no extra garbage for the process collector to track.
+* Readable, self-describing constants: In C or Go you often define numeric enums (0, 1, 2 or iota constants) for speed and then lose the human-readable name at runtime unless you write extra stringer functions. Atoms give you the integer comparison speed and keep the readable label attached for logs, stack traces, and iex inspection.
+
+That "Elixir." prefix exists specifically because Elixir and Erlang share one flat atom table (and module namespace) per BEAM node. Since Erlang modules use lowercase atoms (:logger, :string, :maps), prefixing Elixir modules keeps Logger, String, and Map from colliding with Erlang's standard library while still letting both languages call each other natively. (Each node in a distributed cluster keeps its own atom table with its own local integer slot IDs; when an atom crosses the network to another node, Erlang's distribution protocol maps the text name into the receiving node's table.)
+
+##### 3. Why Making Everything an Atom Fits the BEAM Together
+
+Treating module names, function names, and tags as the same primitive simplifies the runtime architecture in a few neat ways:
+
+* MFAs as cheap universal addresses: A function reference—called an MFA ({module, function, arity})—is just a 3-tuple holding two 1-word atoms and a small integer, like {MyApp.Worker, :start_link, 1}. Supervisors, apply/3, hot code reloading, and OTP callbacks can pass function locations around as ordinary data without reflection registries or string parsing.
+
+* Structs are just maps tagged with a module atom: When you match %User{name: n} in Elixir, you are really matching a plain map whose :__struct__ key holds the module atom :"Elixir.User". Checking whether a map is a %User{} struct boils down to comparing a single atom ID on that key.
+
+* Unified naming for runtime resources: Process aliases (Process.register/2), ETS table names, and record tags all reuse the same atom table, so the VM only has to build and optimize one fast symbol mechanism across the whole ecosystem.
+
+One subtle consequence of sharing that table: since function names and module names are also interned there (not just the :foo literals you type by hand), dynamically generating thousands of modules or functions at runtime can chew through the same atom_limit that String.to_atom/1 hits. In normal applications that isn't an issue, which is why the warning focuses almost exclusively on untrusted runtime input.
+
 <!-- livebook:{"force_markdown":true} -->
 
 ```elixir
@@ -509,3 +533,257 @@ All of this is a little strange, but it has important underlying implications. A
 <!-- livebook:{"break_markdown":true} -->
 
 ##### Atoms as Booleans
+
+It may come as a surprise that Elixir doesn't have a dedicated Boolean type. Instead, the atoms `:true`and `:false` are used. As syntatic sugar, Elixir will allow me to reference these atoms without th  estarting colon character:
+
+```elixir
+:true == true
+:false == false
+```
+
+The term *Boolean* is still used in Elixir to denote an atom that has a value of either `:true` or  `false`. The standard logical operators work with Boolean atoms as expected:
+
+<!-- livebook:{"continue_on_error":true} -->
+
+```elixir
+IO.inspect(true and false)
+IO.inspect(false or true)
+IO.inspect(not false)
+IO.inspect(not :an_atom_other_than_true_or_false)
+```
+
+I should always keep in mind that a Boolean is just an atom that has a value of `true` or `false`
+
+<!-- livebook:{"break_markdown":true} -->
+
+##### Nil and Truthy Values
+
+Another special atom is `:nil`, which works somewhat similarly to `null` from other languages. I will be able to reference `nil` without a colon as well:
+
+```elixir
+nil == :nil
+```
+
+An atom `nil` plays a role in Elixir's additional support for *truthiness*, which works similarly to the way it's used in mainstream languages, such as C/C++ and Ruby. The atoms `nil` and `false` are treated as *falsy* values, whereas ***everything else*** is treated as a *truthy* value.
+
+This property can be used with Elixir's short-circuit operators (*first time I see a language with both `and`,`or`,`not`, and `&&`,`||`,`!`. One set only works with `true` and `false` and the other with *truthy* and *falsy*). `||, &&, and !`. The operator `||` returns the first expression that isn't fasly:
+
+```elixir
+nil || false || 5 || true
+```
+
+Since both `nil` and `false` are falsy expressions, the number `5` is returned. Note that subsequent expressions won't be evaluated at all. If all expressions evaluate to a *falsy* value, the result of the last expression is what will be returned.
+
+The operator `&&` returns the second expression but only if the first expression is truthy. Otherwise, it returns the first expression without evaluating the second one:
+
+```elixir
+IO.inspect(true && 5)
+IO.inspect(false && 5)
+IO.inspect nil && 5
+```
+
+Short-circuiting can be used for elegant operation chaining. For example, if I need to fetch a value from cache, a local disk, or a remote database, I can do something like the following:
+
+<!-- livebook:{"force_markdown":true} -->
+
+```elixir
+read_cached() || read_from_disk() || read_from_database()
+```
+
+Similarly, I can use the operator `&&` to ensure certain conditions are met:
+
+<!-- livebook:{"force_markdown":true} -->
+
+```elixir
+database_value = connection && read_data(connection)
+```
+
+In both examples, short-circuit operators make it possible to write concise code without resorting to complicated nested conditional expressions. (*order matters*)
+
+<!-- livebook:{"break_markdown":true} -->
+
+#### 2.4.3 Tuples
+
+*Tuples* are something like untyped structures, or records, and they're most often used to group a fixed number of elements together. The following snippet defines a tuple consisting of a person's name and age:
+
+```elixir
+person = {"Kevin",49}
+```
+
+To extract an element from the tuple, I can use the `Kernel.elem/2` function, which accepts a tuple and the zero-based index of the element. Remembering that the `Kernel` module is auto-imported, so I can call `elem` instead of `Kernel.elem`:
+
+```elixir
+age = elem(person, 1)
+```
+
+To modify an element of a tuple, I can use the `Kernel.put_elem/3` function, which accepts a tuple, a zero-based index, and the new value of the field in the given position:
+
+```elixir
+put_elem(person, 1, 50)
+```
+
+The function `put.elem` doesn't modify the tuple at all. It simply returns a new version, keep the old one intact. Remembering that data in Elixir is immutable, so I can't do an in-memory modification of a value. I can verify that below:
+
+```elixir
+person
+```
+
+So how can I use the `put_elem` function, then? I would need to store its result to another (or same) variable:
+
+```elixir
+older_person = put_elem(person, 1, 50)
+IO.inspect(older_person)
+IO.inspect(person)
+```
+
+Remembering that variables can be *rebound* I can also do the following as expected:
+
+```elixir
+person = put_elem(person, 1, 50)
+IO.inspect(older_person)
+IO.inspect(person)
+```
+
+By doing this, I've effictively rebound the `person` variable to the new memory location. The old location isn't referenced by any other variable, so it's eligible for garbage collection.
+
+***Note*** It may seem like this method isn't very memory efficient. In most cases, there will be little data copying, and the two variables will *share* as much memory as possible. This will be explained later in this section, when I look at immutability.
+
+Tuples are most appropriate for grouping a small fixed number of elemnts together. When I need a dynamically sized collection of stuff, I can use lists.
+
+<!-- livebook:{"break_markdown":true} -->
+
+#### 2.4.4 Lists
+
+In Erlang, *lists* are used to manage dynamic, variable-sized collections of data. The syntax deceptively resembles arrays from other languages:
+
+```elixir
+prime_numbers = [2,3,5,7]
+```
+
+Lists may look like arrays, but they work like ***singly linked lists***. To do something with the list, I ***must** traverse it. Therefore, most of the operations on lists have an O(n) complexity, including the `Kernel.length/1` function, which iterates through the ***entire*** list to calculate its length:
+
+```elixir
+length(prime_numbers)
+```
+
+##### List Utility Functions
+
+There are many operations i can complete with lists, but this section mentions only a couple of the most basic ones. For a detail reference, I can look at the documentation for the [List module](https://hexdocs.pm/elixir/List.html). There are also many helpful services in the [Enum module](https://hexdocs.pm/elixir/Enum.html).
+
+The `Enum` module deals with many different enumerable collection structures and is not limited to lists, which is why its a separate module and not part of the List module. The concept of enumerables will be explained in detail in chapter 4, when I see protocols.
+
+To get an element of a list, I can use the `Enum.at/2` function:
+
+```elixir
+Enum.at(prime_numbers, 3)
+```
+
+`Enum.at` is again an O(n) operation: it iterates from the beginning of teh list to the desired element. Lists are never a good fit when direct access is called for. Where arrays have a O(1) complexity for direct access, lists do not. for those purposes, tuples, maps, or a higher-level data structure would be more appropriate.
+
+I can see whether a list contains a particular element with the help of the `in` operator:
+
+```elixir
+IO.inspect(5 in prime_numbers)
+IO.inspect(4 in prime_numbers)
+```
+
+To manipulate lists, I can use functiosn from the `List` module. For example, `List.replace_at/3` modifies the element at a certain position:
+
+```elixir
+List.replace_at(prime_numbers,0,11)
+```
+
+As was the case with tuples, the modifier doesn't mutate the variable but returns a modified version of it, which I would need to store to another variable:
+
+```elixir
+new_primes = List.replace_at(prime_numbers, 0, 11)
+
+```
+
+or I can rebind to the same as before:
+
+```elixir
+prime_numbers = List.replace_at prime_numbers,0,11
+```
+
+I can insert a new element at the specified position with the `List.insert_at/3` function:
+
+```elixir
+List.insert_at prime_numbers,3,13
+```
+
+To append to the end, I can use a negative value for the insert position:
+
+```elixir
+List.insert_at prime_numbers,-1,13
+```
+
+Like most list operations, modifying an arbitary element has a complext of O(n). In particular, appending to the end is expensive because it always takes *n* steps, with *n* being the full length of the list.
+
+In addition, the dedicated operator `++` is available. It concatenates two lists:
+
+```elixir
+[1,2,3] ++ [4,5,6]
+```
+
+Again, the complexity is O(n), with *n* being the full length of the left list (the one I'm appending to). In general, I would never want to add elements to the end of a list. Lists are most efficient when new elements are pushed to the top or popped from it (stack style, LIFO). To understand why this is, its good to look at the ***recursive nature*** of lists. Enter the *lisp cons cell*. That's why, I said ***Lisp***, may favorite language of all time.
+
+<!-- livebook:{"break_markdown":true} -->
+
+##### Recursive List Definition
+
+An alternative way of looking at all of this list stuff is to think of them as a recursive structure, much like $lisp$. A list can be represented by a pair (*head*,*tail*), where *head* is the first element of the list and *tail* "points" to the (*head*,*tail*) pair of the remaining elements (*a cons cell in lisp*).
+
+Knowning quite a bit of Lisp, this concept is known as the *cons cell*. In Elixir, there's a special syntax to support recursive list definition
+
+<!-- livebook:{"force_markdown":true} -->
+
+```elixir
+a_list = [head | tail]
+```
+
+$head$ can be any type of data, whereas $tail$ is itself a list. If $tail$ is an empty list, it indicates th eend of the entire list. The exact same concept of a *cons cell* in $lisp$.
+
+```elixir
+IO.inspect([1|[]])
+IO.inspect([1|[2|[]]])
+IO.inspect([1|[2]])
+IO.inspect([1|[2,3,4]])
+```
+
+This is just another syntactical way of defining lists, but it illustrates very well what a list actually is. It's a pair with two values: a head and a tail, whith the tail being itself another list.
+
+The following snippet is a canonical recursive definition of a list:
+
+```elixir
+[1|[2|[3|[4]]]]
+```
+
+of course, nobody wants to write expressions like that. But its important that I stay aware that, internally, lists are recursive structures of (*head*,*tail*) pairs.
+
+To get the head of a list, I use the $hd$ function. The tail can be obtained by using the $tl$ function:
+
+```elixir
+IO.inspect hd([1,2,3,4])
+IO.inspect tl([1,2,3,4])
+```
+
+Both operations are $O(1)$ since they amount to reading one or te other value from the (*head*,*tail*) pair.
+
+***NOTE*** for the sake of completeness, it should be mentioned that the tail doesn't **need** to be a list. I can be any type as well. But when the tail isn't a list, it's said to be an ***improper list***, and most of the standard list manipulations won't work. Improper lists have some special uses, but I won't see them in this book.
+
+Once I have a grasp of the recursive nature of lists, it's simple and efficient to push a new element to the top of a list (stack-style):
+
+```elixir
+a_list = [5,:value,true]
+```
+
+```elixir
+new_list = [:new_element|a_list]
+```
+
+Construction of the $new\_list$ is an $O(1)$ operation, and no memory copying occurs -- the tai of the $new\_list$ *is* the $a\_list$. To understand how that works, now I need to dive into the internal details of immutability and memory sharing a bit.
+
+<!-- livebook:{"break_markdown":true} -->
+
+#### 2.4.5 Immutability
