@@ -277,8 +277,100 @@ Due to its macro support and smart compiler architecture, most of Elixir is writ
 
 Elixir macros are somkething of a *dark art*, but they make it possible to flush out nontrivial boilerplate at compile time and extend the language with my own DSL-like constructs.
 
-But Elixir isn't all about macros. Another worth improvement is some seemingly simple syntactic sugar that makes functional programming much easier.
+But Elixir isn't all about macros. Another worthy improvement is some seemingly simple syntactic sugar that makes functional programming much easier.
 
 <!-- livebook:{"break_markdown":true} -->
 
 #### 1.2.2 Composing Functions
+
+Both Erlang and Elixir are functional langauges. they both rely on immutable data and functions that transform data. One of the supposed benefits of this approach is that code is divided into many small, reusable, composable functions.
+
+Unfortunately, the composability feature works clumsily in Erlang. Looking at an example of this from Saša's work. One peice of code he's responsible for maintaining is an in-memory model and recieves XML messages that modify the model. When an XML message arrives, the following actions must be completed:
+
+* Apply the XML to the in-memory model
+* Process teh resulting changes
+* Persist the model
+
+In Erlang it would look something like this:
+
+<!-- livebook:{"force_markdown":true} -->
+
+```erlang
+process_xml(Model,Xml)->
+  Model1 = update(Model,Xml),
+  Model2 = process_changes(Model1),
+  persist(Model2).
+```
+
+So this doesn't look very *composable*, and actually looks like a typical imperative or JS like language. It seems fairly noisy and error prone. The temporary variables `Model1` and  `Model2` are introduced here only to take the result of one function and feed it to the next.
+
+Of course, I could eliminate the temp variables and inline all of the calls:
+
+<!-- livebook:{"force_markdown":true} -->
+
+```erlang
+process_xml(Model,Xml)->
+  persist(
+          process_changes(
+                          upate(Model,Xml)
+          )
+  ).
+```
+
+Now this style, known as *staircasing* is admittedly free of temporary variables, but it's clumsy and hard to read. To understand what is going on I must manually parse it inside out.
+
+Although Erlang programmers aremore or less limited to such clumsy approaches, Elixir will give me an elegant way to chain multiple function calls together:
+
+<!-- livebook:{"force_markdown":true} -->
+
+```elixir
+def process_xml(model,xml) do
+  model
+  |> update(xml)
+  |> process_changes()
+  |> persist
+end
+```
+
+Here the pipe operator `|>` takes the result of the previousl expression and feeds it to the next one as the first argument. The resulting code is clean, contains no temporary variables,a nd reads like prose -- top to bottom, left to right. Under the hood, this code is transformed at compile time to the staircased version. This again is possible because of Elixir's macro system.
+
+The pipe operator highlights the power of functional programming. I can treat functions as data trasformations and then combine them in different ways to get the desired effect.
+
+<!-- livebook:{"break_markdown":true} -->
+
+#### 1.2.3 The Big Picture
+
+There are many other areas where Elixir improves the original Erlang approach. The API for standard libraries is cleaned up and follows some defined conventions. Syntactic sugar is introduced that simplifies typical idioms. A concise syntax for working with structured data is provided. String manipulation is improved, and the language has explicit supprot for Unicode manipulation. In the tooling department, Elixir provides a tool call *Mix* that simplifies common tasks, such as creating applications and libraries, managing dependencies, and compiling and testing code. In addition, a package manager called [*Hex*](https://hex.pm/), which makes it simple to package, distribute and reuse dependencies, is available.
+
+This list goes on and on, but instead of presenting each feature, here's Saša's personal sentiment based on his one production experience. Personally, he finds it much more pleasant to code in Elixir. Teh resulting code seems simpler, more readable, and less burdened with boilerplate, noise, and duplication. At the same time, I can retain the ***complete*** runtime characteristics of pure Erlang code. I will also be able to use all available libraries from the Erlang ecosystem, both standard and third party.
+
+<!-- livebook:{"break_markdown":true} -->
+
+### 1.3 Disadvantages
+
+No technology is a silver bullet, and Erlang and Elixir are definitely no exception. Thus its worth looking at some of their shortcomings (*keeping mind the context of those shortcomings of course*)
+
+<!-- livebook:{"break_markdown":true} -->
+
+#### 1.3.1 Speed
+
+Erlang is certainly not the fastest platform out there. If I were to look at various synthetic benchmarks on the internet, I won't see Erlang high on the list. Erlang programs are run in BEAM and, therefore, can't achieve the speed of machine-compiled langauges, such as C and C++. But this isn't accidental or poor engineering on the part of the Erlang/OTP team either.
+
+The goal of the platform isn't to squeeze out as many requests per second as possible but to keep performance as predictable and within limits as possible. The level of performance my Erlang system achieves on a given machine shouldn't degrade significantly, meaning there shouldn't be unexpected system hiccups due to, for example, the garbage collector kicking in. Furthermore, as explained earlier, long running BEAM processes don't block or significantly affect the rest of the system. Finally, as the load increases, BEAM can use as many hardware resources as are available. If the hardware capacity isn't enough, I will able to expect graceful system degradation -- requests will take longer to process, but the system won't be paralyzed. Thsi si due to the preemptive nature of the BEAM scheduler, which performs frequent context switches that keep the system ticking and favors short-running processes. And of coures, I will be able to address higher system demand by adding hardware.
+
+Nevertheless, intensive CPU computations aren't as performant as, for example, their C/C++ (or even Go or Java) counterparts, so I will need to consider implementing such tasks in some other language ***or just use something like rustler NIFs, and then integrating the corresponding component into my Erlang system. If most of the system's logic is heavily CPU bound, then I should probably consider some other tech.
+
+<!-- livebook:{"break_markdown":true} -->
+
+#### 1.3.2 Ecosystem
+
+The ecosystem built around Erlang isnt' small but it defiitely isn't as large as that of some other languages. At the time of the writing of this book, a quick search on GitHub revals about 20,000 Erlang-based repositories and about 45,000 Elixir repos. In contrast, tehre are more than 1,500,000 Ruby-based repos and almost 7,000,000 based on JS.
+
+I should also be aware that my choice of libraries won't be as abundant as maybe I'm used to in the JS and Go ecosystem, and in turn, I may end up spending extra time on something that would take minutes in other languages. If that happens, I should keep in mind all the benefits I'll be getting from Erlang. As I've seen, Erlang goes a long way toward making it possible to write fault-tolerant systems that can run for a long time with hardly any downtime. This is a significant challenge and a specific focus of teh Erlang platform. Although it's admittedly unfortunate that the ecosystem isn't as robust as it should be, in Saša's experience, Erlang's signficant aid in solving hard problems makes it a useful tool. Of course, those difficult problems may not always be important. Perhaps I'm not going to expect high load or a system doesn't need to run constantly and be extremely fault tolerant. In such cases, I may want to consider some other technology stack with a more evolved ecosystem.
+
+<!-- livebook:{"break_markdown":true} -->
+
+### Summary
+
+* Erlang is a technology for developing highly available systems that constantly provide  service with little or no downtime. It has been battle tested in diverse large systems for three decades.
+* Elxiir is a modern language tha tmakes development for the Erlang platform much more pleasant. It helps organize code mroe efficiently and abstracts away boilerplate, noise and duplication.

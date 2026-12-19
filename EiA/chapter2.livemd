@@ -301,9 +301,9 @@ IO.inspect(Circle.area(1))
 IO.inspect(Circle.circumference(1))
 ```
 
-The important thing about @pi is that it exists only during the compilation fo the module, when the references to it are inlined.
+The important thing about `@pi` is that it exists only during the compilation fo the module, when the references to it are inlined.
 
-Moreover, an attribute can be registered, which means it will be stored in the generated binary an can be accessed at run time. Elixir registers some module attributes by default. For example, the attributes @moduledoc and @doc can be used to provide documentation for modules and functions
+Moreover, an attribute can be registered, which means it will be stored in the generated binary an can be accessed at run time. Elixir registers some module attributes by default. For example, the attributes `@moduledoc` and `@doc` can be used to provide documentation for modules and functions
 
 ```elixir
 defmodule Circle2 do
@@ -321,3 +321,191 @@ end
 ```
 
 The underlying point is that registered attributes can be used to attach meta information to a module, which can then be used by other elixir (and even Erlang) tools. One such use is *type specifications*.
+
+<!-- livebook:{"break_markdown":true} -->
+
+#### Type Specifications
+
+*Type specifications* (often called *typespecs*) are anothe rimportant feature based on attributes. These will allow me to provide type information for my functions, which can later be analyzed with the state analysis tool called [*dialyzer*](https://www.erlang.org/doc/man/dializer.html).
+
+Here's how I will be able to extend the `Circle` module to include *typespecs*:
+
+```elixir
+defmodule Circle3 do
+  @pi 3.14159
+
+  # type specification for area/1
+  @spec area(number)::number #takes a number and returns a number
+  def area(r),do: r*r*@pi
+
+  # type specification for circumference/1
+  @spec circumference(number)::number
+  def circumference(r),do: 2*r*@pi
+end
+```
+
+Here, I'm using `@spec` attributes to indicate that both functions accept and return a number.
+
+Typespecs provide a way to compensate for the lack of a static type system. this can be useful in conjunction with the `dialyzer` tool to perform static analysis of my programs. Furthermore, typespecs will allow me to better document my functions. Remembering that Elixir is a dynamic language, so function inputs and outputs can't be easily deduced by looking at the functions signature. Typespecs can help significantly with thsi, and Saša can attest that it's much easier to understand someone else's code when typespecs are provided.
+
+For example, look at the typespec for the Elixir function `List.insert_at/3`:
+
+<!-- livebook:{"force_markdown":true} -->
+
+```elixir
+@spec insert_at(list,integer,any):: list
+```
+
+Even without looking at the code or erading the docs, I can reasonably guess that this function inserts a term of any type (third argument) to a list (first argument) at a given position (second argument) and returns a new list.
+
+I won't be using typespecs in the book, mainly to keep the code as short as possible. But when I build more complex systems, I should seriously consider typespecs. There is more information on there [here](https://hexdocs.pm/elixir/typespecs.html).
+
+<!-- livebook:{"break_markdown":true} -->
+
+#### 2.3.7 Comments
+
+Comments in Elixir start with the `#` character, which indicates that the rest of the line is a comment:
+
+```elixir
+# This is a comment
+a = 3.14 # so is this
+```
+
+Block comments aren't supported. If I do need to comment multiple lines, I will need to prefix them each with the `#` character.
+
+At this point, I'm finished with the basics of functions and modules which are the foundation and and primary code-organization techniques in Elixir. With that out of the way, it's time to look at the Elixir type system.
+
+<!-- livebook:{"break_markdown":true} -->
+
+### 2.4 Understanding the Type System
+
+At its core, Elixir uses the Erlang type system. Consquently, integration with Erlang libraries is usually simple. The type system itself is reasonably simple, but as I'm coming from a classical OOP language, its important to note that its significantly different from what I'm used to. This section covers basic Elixir types and discusses some implications of immutability. First I'll start with **numbers**
+
+<!-- livebook:{"break_markdown":true} -->
+
+#### 2.4.1 Numbers
+
+Numbers can be integers or floats, and they work mostly as expected:
+
+```elixir
+# integer
+IO.inspect(3)
+# integer written in hex
+IO.inspect(0xFF)
+# float
+IO.inspect(3.14)
+# float, exponential notation
+IO.inspect(1.0e-2)
+```
+
+Standard arithmetic operators supported as well:
+
+```elixir
+IO.inspect(1 + 2 * 3)
+```
+
+The division operator `/` works differently than I might expect. It always returns a *float* value:
+
+```elixir
+IO.inspect(4/2)
+IO.inspect(3/2)
+```
+
+To perform integer division ro calculate the remainder, I'll need to use auto-imported `Kernel` functions:
+
+```elixir
+IO.inspect(div(5,2))
+IO.inspect(rem(5,2))
+```
+
+To add syntactic sugar, I can also use the underscore character as a visual delimiter for those longer numbers
+
+```elixir
+1_000_000_000
+```
+
+There is no upper limit on an integer's size, and I will be able to use arbitrarily large numbers. But of course the larger they are the more memory they will burn through
+
+```elixir
+9999999999999999999999999999999999999999999999999999999999999999999
+```
+
+If I ever do get worried about memory size, it's best to consult the official [Erlang memory guide](https://www.erlang.org/doc/system/memory.html). An integer takes up as much space as needed to accomodate the number, whereas a float occupies either 32 or 64 bits, depending on the build architecture of the virtual machine. Floats are internally represented in IEEE 754-1985 (binary precision) format.
+
+<!-- livebook:{"break_markdown":true} -->
+
+#### 2.4.2 Atoms
+
+*Atoms* are literally named constants. They're similar to symbols in Ruby or enumerations in C/C++ and have huge implications in the architecure of the language. Atom constants start with a colon character followed by a combination of alphanumeric and/or underscore characters:
+
+```elixir
+# in elixir
+:an_atom
+# an atom with spaces
+:"an atom with spaces"
+```
+
+An atom consists of two parts: the *text* and the *value*. The atom text is whatever I put after the colon character. At run time, this text is kept in the *atom table*. The value is the data that goes into the variable, and it's merely a reference to the atom table.
+
+This is exactly why atoms are best used for named constants. they're efficient in both memory and performance, but only taking into consideration the fact that they aren't gc collected.
+
+***From Gemini***
+
+Why Elixir in Action Highlights This Split
+This physical design creates the classic BEAM tradeoff you will run into in real applications:
+
+* Atoms are not garbage-collected: Entries placed in the
+  global atom table persist for the entire lifetime of the  BEAM node.
+* Hard table limit: By default, the VM allows up
+  to 1,048,576 ($2^{20}$) atoms (configurable at startup via the Erlang +t flag). Calling String.to_atom/1 on untrusted or unbounded dynamic data—such as raw HTTP query parameters, JSON keys, or user-submitted text—will eventually fill the table and crash the whole VM. For dynamic input, keep values as strings (binaries) or use String.to_existing_atom/1 when mapping onto a fixed set of known atoms.
+
+<!-- livebook:{"force_markdown":true} -->
+
+```elixir
+variable = :some_atom
+```
+
+Here the variable doesn't contain the entire text -- only a reference to the atom table. Therefore, memory consumption is low, the comparisons are fast (0(1)), and the code is still readable.
+
+<!-- livebook:{"break_markdown":true} -->
+
+##### Aliases
+
+There's another syntax for atom constants. I can also omit the beginning colon and start with an uppercase character:
+
+<!-- livebook:{"force_markdown":true} -->
+
+```elixir
+AnAtom
+```
+
+This is called an *alias*, and at compile time, it's transformed into `:"Elixir.AnAtom"`.
+
+```elixir
+AnAtom == :"Elixir.AnAtom"
+```
+
+When I use an alias, the compiler will implicitlyadd the `Elixir.` prefix to its text and generates the atom. But if an alias already contains `Elixir.` prefix, it's not added. Consquently, the following also works:
+
+```elixir
+AnAtom == Elixir.AnAtom
+```
+
+I remember a bit ago when I looked at *aliases* in module imports and how I can use aliases there as well to give alternate names to modules:
+
+```elixir
+alias IO,as: MyIO
+MyIO.puts("Hello!")
+```
+
+This is no accident that the term *alias* is used for both things. When I write `alias IO,as: MyIO`, I'm instructing the compiler to transform `MyIO` into `IO`. Resolving this further, the final result emitted in the generated binary is in fact `:Elixir.IO`. Therefore, with an alias set up, the following also holds:
+
+```elixir
+MyIO == Elixir.IO
+```
+
+All of this is a little strange, but it has important underlying implications. Aliases support the propert resolution of modules. this will be discussed at the end of the chapter when I look at modules again and look at how they're actually loaded at run time.
+
+<!-- livebook:{"break_markdown":true} -->
+
+##### Atoms as Booleans
