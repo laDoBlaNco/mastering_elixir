@@ -787,3 +787,95 @@ Construction of the $new\_list$ is an $O(1)$ operation, and no memory copying oc
 <!-- livebook:{"break_markdown":true} -->
 
 #### 2.4.5 Immutability
+
+As has been mentioned before, Elixir data can't be mutated. Every function returns the ***new***, modified version of the input data. I'll have to take the new version into another variable or rebind it to the same symbolic name. In any case, the result resides in another memory location. The modification of the input will result in some data copying, but generally, most of the memory will be *shared* betweent he old and new versions. How does this work? 🤔
+
+<!-- livebook:{"break_markdown":true} -->
+
+##### Modifying Tuples
+
+I'll start with tuples. A modified tuple is always a complete, shallow copy of the old version. What does that mean? 🤔
+
+<!-- livebook:{"force_markdown":true} -->
+
+```elixir
+a_tuple = {a,b,c}
+new_tuple = put_elem(a_tuple,1,b2)
+```
+
+<!-- livebook:{"break_markdown":true} -->
+
+The `new_tuple` will contain a shallow copy of `a_tuple`, differing only in the second element. (*remembering that when we talk about shallow copys it means at some level there are some pointers are referrences to shared memory*).
+
+Both tuples reference variables `a` and `c`, and whatever is in those variables is **shared** (and not duplicated) getween both tuples. `new_tuple` is a *shallow copy* of the original `a_tuple`.
+
+So what happens if I then rebind a variable? In this case, after rebinding, the variable, `a_tuple` references another memory location. The old location of `a_tuple` isn't accessible anymore and is available for gc. The same holds true for the variable `b` referenced by the old version of the tuple.
+
+I must keep in mind that tuples are ***always*** copied, but the copying is *shallow*. Lists, however, have different properties.
+
+<!-- livebook:{"break_markdown":true} -->
+
+##### Modifying Lists
+
+When I modify the *n*th element of a list, the new version will contain shallow copies of the first *n*-1 elements followed by the modified element. After that, the tails are completely shared.
+
+**I got some clarification from Gemini on this wording:**
+What makes the sentence feel off is that two different levels of sharing happen when you update a linked list at position $n$—and the book only shallow-copies the prefix (the first $n - 1$ elements), not the whole list:
+
+1. First $n - 1$ elements ("shallow copies"): New outer list nodes (cons cells) are allocated along the spine, without cloning the values sitting inside them. If those elements are boxed heap terms (maps, tuples, strings, nested lists), the new cells just hold pointers to the exact same terms on the heap. (If an element is a 1-word immediate value like a small integer or an atom, that word sits directly inside the new cell.)
+2. Element $n$ ("the modified element"): One new cons cell holding the replacement value.
+3. Elements $n + 1$ to the end ("tails are completely shared"): Not even the outer cons cells are copied. Cell $n$'s tail pointer aims straight at the old list's $(n + 1)$th cell.
+
+The cleaner mental rewrite of that line in Elixir in Action is simply: "new list cells are allocated for the first $n - 1$ elements (shallow-copying the spine while keeping references to those elements), followed by the new cell at $n$, and then the remaining list cells are reused completely untouched." That's also why modifying near the front of a huge list is cheap ($O(n)$ with very few cells allocated), while modifying the last element ends up shallow-copying the entire spine of the list
+
+The one small tweak to the wording is that the first $n - 1$ cells are still a shallow copy either way, regardless of what values sit inside them.On a 64-bit BEAM, every cons cell's head slot is a single 64-bit word. When Elixir allocates the new cells for positions $1$ through $n - 1$, it copies that single word verbatim into each new cell without walking or cloning anything behind it:
+
+* Immediate terms (duplicated by value): Small signed integers (up to 60 bits), atoms (the 1-word table IDs we looked at earlier, including true, false, and nil), local PIDs, local ports, and [] fit directly inside that single machine word, so the value itself sits inside the new cell.
+* Heap-allocated terms (shared by pointer): Maps, tuples, non-empty nested lists, floats, big integers, anonymous functions, and binaries (strings) do not fit as immediates—the head word holds a tagged pointer to the term on the process heap (or, for binaries over 64 bytes, a pointer to a small ProcBin handle referencing the off-heap binary storage). Copying the word shares the underlying value without duplicating it.
+
+That aligns with the standard shallow-copy definition in JavaScript too. Spreading [...arr] makes a shallow copy of the outer array—numbers and booleans copy by value into the new slots while objects and nested arrays keep pointers. If arr happens to hold only [1, 2, 3], the operation is still a shallow copy; there just aren't any heap structures behind the slots to share.
+
+So the split in Elixir in Action isn't "shallow copy vs. deep copy" based on element type—it's which cons cells get allocated: the first $n - 1$ positions allocate new outer cells (a shallow copy of that prefix), position $n$ allocates one cell for the replacement, and positions $n + 1$ onward don't allocate new cells at all.
+
+***End of Gemini***
+
+This is precisely why adding elements to the end of a list is so expensive. To append a new element at the tail, ***I would need to iterate and (shallow) copy the entire list***. In contrast, pushing an element to the top of a list doesn't copy anything, which makes it the least expensive operation. (*another part of the explanation is that due to these being **immutable** linked lists there is no way to simply change the pointers and insert values as we would on a normal mutable linked list. Here we are obligated to change everything from the point of modification backwards to the beginning.🤯🤯🤯*). In this case, the new list's tail *is* the previous list. This is often used in Elixir programs when iteratively building lists. In such cases, it's best to push consecutive elements to the top, and then after the lis tis constructed, reverse the entire list in a single pass.
+
+<!-- livebook:{"break_markdown":true} -->
+
+##### Benefits
+
+Immutability may seem strange, and it might make me wonder about it's purpose. There are two important benefits of immutability:
+
+* side-effect-free functions
+* data consistency
+
+Given that data can't be mutated, I can treat most functions as side-effect-free transformations. They take an input and return a result. More complicated programs are written by combining simpler transformations:
+
+<!-- livebook:{"force_markdown":true} -->
+
+```elixir
+def complex_transformation(data) do
+  data
+  |> transformation_1(...)
+  |> transformation_2(...)
+  ...
+  |> transformation_n(...)
+end
+```
+
+So this code relies on the previously mentioned pipe operator that chains two functions together, feeding the result of the previous call as the first argument of the next call.
+
+Side-effect-free functions are easier to analyze, understand, and test. They have well-defined inputs and outputs. When I call a function, I can be sure no variable will be implicitly changed. Whatever the function does, I must take its rejuls and do something with it.
+
+**NOTE** Elixir isn't a pure functional langauge, so functions may still have side effects. For example, a function may write something to a file and issue a database or network call, which causes it to produce a side effect. But I can be certain that a function won't mondify the value of any variable.
+
+The implicit consequence of immutable data is the ability to hold all versions of a data structure in the program. This, in turn, makes it possible to perform atomic in-memory opertions. For example, if I have a function that performs a series of transformations.
+
+The code would start with the original data and pass it through a series of transformations, each one returning a *new, modified* version of the input. If something goes wrong, the complex transformation function can return the original data, which will effectively roll back (*like a database transactions*) all of the transformations performed in the function. This is possible because none of the transformations modify the memory occupied by the original data.
+
+That's it for my look at basic immutability theory. It  may still be a bit unclear how to properly use immutable data in more complex programs, but this topic will be revisited in chapter 4, where I'll see higher-level data structures.
+
+<!-- livebook:{"break_markdown":true} -->
+
+#### 2.4.6 Maps
