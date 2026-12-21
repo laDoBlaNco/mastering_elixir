@@ -1,0 +1,151 @@
+# High-Level Transformations
+
+## Section
+
+### Pipelines as Outlines
+
+At this point we have an outline for our program expressed as a pipeline of functions:
+
+<!-- livebook:{"force_markdown":true} -->
+
+```elixir
+request
+|> parse()
+|> route()
+|> format_response()
+```
+
+The rpogram doesn't do anything interesting yet since t he functions simply reutrn hard-coded data. But starting this way helps us thing through the program as a series of data transformations.
+
+And it just so happens it's also a to-do list! We'll implement each of the functions in subsequent modules.
+
+<!-- livebook:{"break_markdown":true} -->
+
+### Nesting Function Calls
+
+In the video, we started by sequencing the three transformation functions in a traditional style using intermediate variables:
+
+<!-- livebook:{"force_markdown":true} -->
+
+```elixir
+def handle(request) do
+  conv = parse(request)
+  conv = route(conv)
+  format_response(conv)
+end
+```
+
+I could condense this a bit and remove the temp variables by nesting the functions like so:
+
+<!-- livebook:{"force_markdown":true} -->
+
+```elixir
+format_response(route(parse(request)))
+```
+
+But this is difficult to read as the functions resolve from the inside out. *I sent over this in EIA as well*
+
+Using the pipe operator lets me unwind these nested calls by chaining the functions together in a more readable style:
+
+<!-- livebook:{"force_markdown":true} -->
+
+```elixir
+request
+|> parse
+|> route
+|> format_response
+```
+
+It transforms the request  by *piping* the result of each function into the next function. Here's a fun fact: At compile time this code is simply transformed to the nested call version.
+
+<!-- livebook:{"break_markdown":true} -->
+
+### A Piping Analogy
+
+If you've ever piped multiple commands together in the Unix operating system, then Elixir's pipe operator will be familiar. If not, I can think of it kinda like that game wherre one person whispers a story to another person (*telephone*), who whispers it to the next person, and so on until the last person announces the final message.
+
+In retelling the story, it inevitably gets changed as it passes from person to person. In the same way, each function can transform what it's given and pass something entirely different to the next function in line.
+
+<!-- livebook:{"break_markdown":true} -->
+
+### Diving Deeper - The Pipe Operator
+
+[Pipe Operator](https://hexdocs.pm/elixir/Kernel.html#%7C%3E/2)
+
+<!-- livebook:{"force_markdown":true} -->
+
+```elixir
+left |> right
+```
+
+The *pipe operator* introduces the expresson on the left-hand side as the first argument to the function call on the right-hand side.
+
+```elixir
+[1,[2],3] |> List.flatten()
+```
+
+The example above is the same as calling `List.flatten([1,[2],3])`.
+The `|>/2` operator is mostly useful when there is a desire to execute a series of operations resembling a pipeline.
+
+```elixir
+[1, [2], 3] |> List.flatten() |> Enum.map(fn x -> x * 2 end)
+```
+
+So in the example above, the list `[1,[2],3]` is passed as the first argument to the `List.flatten/1` function, then the flattened list is passed as the first argument to the `Enum.map/2` function which doubles each element of the list.
+
+In other words, th expression above simply translates to
+
+```elixir
+Enum.map(List.flatten([1, [2], 3]), &(&1 * 2))
+```
+
+#### Pitfalls
+
+There are two common pitfalls when using the pipe operator.
+
+The first one is related to operator precedence, and one of the reasons why we should always just use ()s when working with functions.
+
+<!-- livebook:{"continue_on_error":true} -->
+
+```elixir
+String.graphemes "Hello" |> Enum.reverse
+```
+
+This errors because it translates to:
+
+<!-- livebook:{"force_markdown":true} -->
+
+```elixir
+String.graphemes("Hello" |> Enum.reverse())
+```
+
+which results in an error as the Enumerable protocol is not defined for binaries. Adding explicit parenthesis resolves the issue
+
+```elixir
+String.graphemes("Hello") |> Enum.reverse()
+```
+
+or, even better, as it's the Elixir way:
+
+```elixir
+"Hello" |> String.graphemes() |> Enum.reverse()
+```
+
+The second limitation is that Elixir ***always*** pipes to a function call. Therefore, to pipe into an anonymous function, you need to invoke it:
+
+```elixir
+some_fun = &Regex.replace(~r/l/, &1, "L")
+"Hello" |> some_fun.()
+```
+
+`then/2` is most commonly used when you want to pipe to a function but the value is expected outside of the first argument, such as above. Remembering that |> is the first arg,so if its not the first arg then we can use:
+
+```elixir
+"Hello" |> then(some_fun)
+```
+
+The above would be like doing this broken down:
+
+```elixir
+"Hello" |> then(&Regex.replace(~r/l/,&1,"L"))
+```

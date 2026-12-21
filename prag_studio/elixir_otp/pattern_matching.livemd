@@ -1,0 +1,226 @@
+# Pattern Matching
+
+## Section
+
+### What's a Term?
+
+In the video we used the word *term* as in "match the *term* on the right-hand side". If you poke around the Elixir documentation you'll see references to *term* as well.
+
+A *term* is a value of any data type: a string, an atom, a map, a list, etc.
+
+<!-- livebook:{"break_markdown":true} -->
+
+### Shortcut: Using atoms As Map Keys
+
+Elixir atoms are prefixed by a colon. For example, here's a map tha tuses atoms as keys:
+
+```elixir
+%{:method => "GET", :path => "/wildthings"}
+```
+
+However, it's so common to use atoms as keys that Elixir gives us a shortcut. And we love shortcuts, so we used it in the video:
+
+```elixir
+%{method: "GET", path: "/wildthings"}
+```
+
+This form is more concise: we removed the `=>` and put the `:` on the other side of the atom.
+
+If the keys are anything but atoms, we must use the general `=>` form. For example, there's a map with strings as keys:
+
+```elixir
+%{"method" => "GET", "path" => "/wildthings"}
+```
+
+### Diving deeper
+
+#### [Pattern Matching](https://hexdocs.pm/elixir/pattern-matching.html)
+
+Straight from the Elixir docs, we'll learn why the `=` operator in Elixir is called the match operator and how to use it to pattern match inside data structures. We'll also go over the pin operator `^` used to access previously bound values.
+
+<!-- livebook:{"break_markdown":true} -->
+
+##### The Match Operator
+
+We've seen this `=` before a couple of times to assign variables in Elixir
+
+```elixir
+x = 1
+x
+```
+
+In Elixir, the `=` operator is actually called *the match operator*. Why?
+
+<!-- livebook:{"continue_on_error":true} -->
+
+```elixir
+1 = x
+2 = x
+```
+
+Notice how 1 = x is a valid expression, and it matched because both the left and right side are equal to 1. When the sides do not match, a `MatchError` is raised.
+
+A variable can only be assigned on the left side of `=`:
+
+<!-- livebook:{"continue_on_error":true} -->
+
+```elixir
+1 = unknown
+```
+
+##### Pattern Matching
+
+The match operator is not only used to m atch against simple values, but it is also useful for destructuring more complex data types. For example, we can pattern match on tuples:
+
+```elixir
+{a, b, c} = {:hello, "world", 42}
+IO.inspect(a)
+IO.inspect(b)
+```
+
+A pattern match error will occur if the s ides can't be matched, for example if the tuples have different sizes:
+
+<!-- livebook:{"continue_on_error":true} -->
+
+```elixir
+{a,b,c} = {:hello,"world"}
+```
+
+And also when comparing different types, for example if matching a tuple on the left side with a list on the right side:
+
+<!-- livebook:{"continue_on_error":true} -->
+
+```elixir
+{a,b,c} = [:hello,"world",42]
+```
+
+More interestingly, we ***can*** match on specific values. The example below asserts that the left side will only match the right side when the right side is a tuple that starts with the atom `:ok`:
+
+```elixir
+{:ok, result} = {:ok, 13}
+result
+```
+
+<!-- livebook:{"continue_on_error":true} -->
+
+```elixir
+{:ok, result} = {:error, :oops}
+```
+
+A list also supports matching on its own head and tail
+
+```elixir
+[head | tail] = [1, 2, 3]
+IO.inspect(head)
+IO.inspect(tail)
+```
+
+similar to the `hd` and `tl` functions, we can't match an empty list with a head and tail pattern:
+
+<!-- livebook:{"continue_on_error":true} -->
+
+```elixir
+[head|tail] = []
+```
+
+The `[head|tail]` format is not only used on pattern matching but also for prepending items to a list.
+
+```elixir
+list = [1, 2, 3]
+[0 | list]
+```
+
+In some cases, you don't care about a particular value in a pattern. It is a common practice to bind those values to the underscore `_`. For example, if only the head of the list matters to us, we can assign the tail to underscore:
+
+```elixir
+[head | _] = [1,2,3]
+head
+```
+
+The variable `_` is special in that it can never be read from. Trying to read from it gives a compile error:
+
+<!-- livebook:{"continue_on_error":true} -->
+
+```elixir
+_
+```
+
+If a variable is mentioned mroe t han once in a pattern, all references must bind to the same value:
+
+```elixir
+{x,x} = {1,1}
+```
+
+<!-- livebook:{"continue_on_error":true} -->
+
+```elixir
+{x,x} = {1,2}
+```
+
+Although pattern matching allows us to build powerful constructs, its usage is limited. For instance, we can't make function calls on the left side of a match. The following is invalid:
+
+<!-- livebook:{"continue_on_error":true} -->
+
+```elixir
+length([1,[2],3]) = 3
+```
+
+Pattern matching allows developers to easily destructure data types such as tuples and lists. As we will see in the following chapters, it is one of the foundations of recursion in Elixir as well and applies to other types, like maps and binaries.
+
+<!-- livebook:{"break_markdown":true} -->
+
+#### The Pin Operator
+
+Variables in Elixir can be rebound
+
+```elixir
+x = 1
+x = 2
+```
+
+However, there are times when we don't want variables to be rebound.
+
+We use the pin operator `^` when we want to pattern match against the variable's *exiting value* rather than rebinding the variable
+
+<!-- livebook:{"continue_on_error":true} -->
+
+```elixir
+x = 1
+^x = 2
+```
+
+Because we've *pinned* `x` when it was bound to the value of 1, it is equivalent to the following:
+
+<!-- livebook:{"continue_on_error":true} -->
+
+```elixir
+1 = 2
+```
+
+Note that we even see the exact same error message.
+
+We can use the pin operator inside other pattern matches, such as tuples or lists:
+
+```elixir
+x = 1
+[^x,2,3] = [1,2,3]
+```
+
+```elixir
+{y,^x} = {2,1}
+y
+```
+
+<!-- livebook:{"continue_on_error":true} -->
+
+```elixir
+{y,^x} = {2,2}
+```
+
+Because `x` was bound to the value of `1` when it was pinned this last example could ahve been written as:
+
+```elixir
+{y,1} = {2,2}
+```
+
+And that's our introduction to pattern matching. Pattern matching is very common in many language constructs and they can be further augmented with guards.
