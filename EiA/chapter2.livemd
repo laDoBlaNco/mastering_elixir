@@ -879,3 +879,193 @@ That's it for my look at basic immutability theory. It  may still be a bit uncle
 <!-- livebook:{"break_markdown":true} -->
 
 #### 2.4.6 Maps
+
+A map is a key-value store, where keys and values can be any term. Maps have dual usage in Elixir. Tehy're used to power dynamically sized key-value structures, but they're also used to manage simple records -- a couple of well-defined named fields bundled together. Let's take a look at these cases separately.
+
+<!-- livebook:{"break_markdown":true} -->
+
+##### Dynamically Sized Maps
+
+An empty map can be crated with the `%{}` expression:
+
+```elixir
+empty_map = %{}
+```
+
+A map with some values can be created with the following syntax:
+
+```elixir
+squares = %{1 => 1, 2 => 4, 3 => 9}
+```
+
+I can also prepopulate a map with Map.new/1. *First time I'm seeing one of the 'new' functions*. The function takes an enumerable where each element is a tuple of size 2 (a pair). *This would be like a constructor/factory function in a functional language where modules are like classes*.
+
+```elixir
+squares = Map.new([{1, 1}, {2, 4}, {3, 9}])
+```
+
+To fetch a value at the given key, I can use the following approach as well:
+
+```elixir
+IO.inspect(squares[2])
+IO.inspect(squares[4])
+```
+
+In the second expression, I get $nil$ since no value is associated with yhe given key.
+
+A similar result can be obtained with `Map.get/3`. On the surface, this function behaves like []. However, `Map.get/3` will allow me to specify the default value, which is returned if the key isn't found. If this default isn't provided, `nil` will be returned:
+
+```elixir
+IO.inspect(Map.get(squares, 2))
+IO.inspect(Map.get(squares, 4))
+IO.inspect(Map.get(squares, 4, :not_found))
+```
+
+Note that in the last expression, I don't precisely know whether there's no value under the given key or the value is `:not_found`. If I want to precisely distinguish between these cases, I can use `Map.fetch/2` instead:
+
+```elixir
+IO.inspect(Map.fetch(squares, 2))
+IO.inspect(Map.fetch(squares, 4))
+```
+
+As can be seen here, in the succesful case, I'll get a value in the shape of `{:ok, value}`. This format makes it possible to precisely detect and/or match the case when the key isn't present.
+
+Sometimes I may want to proceed only if the key is in the map and raise an exception otherwise. This can be done with the `Map.fetch!/2` function: Note the `!` to denote that an error may be raised
+
+<!-- livebook:{"continue_on_error":true} -->
+
+```elixir
+IO.inspect(Map.fetch!(squares,2))
+IO.inspect(Map.fetch!(squares,4))
+```
+
+To store a new element to the map, I can use `Map.put/3`:
+
+```elixir
+squares = Map.put(squares,4,16)
+squares[4]
+```
+
+There are many other helpful functions in the `Map` mdoule, such as `Map.updated/4` or `Map.delete/2`. I will be able  to look into the [official module documentation](https://hexdocs.pm/elixir/Map.html). Additionally, a map is also enumerable, which means all the functions in the `Enum` module can work with maps as well.
+
+<!-- livebook:{"break_markdown":true} -->
+
+##### Structured Data
+
+Maps are the go-to type for managing key-value data structures of an arbitrary size. However, they'realso frequently used in Elixir to combine a couple of fields into a single structure. This use case somewhat overlaps that of tuples, but it will provide the advantage of allowing  me to access fields by name.
+
+Here's an example. Creating a map that represents a single person:
+
+```elixir
+kevin = %{:name => "Kevin", :age => 49, :works_at => "Initech"}
+```
+
+If keys are atoms, I'll be able to write this in a slightly shorter manner as can be  seen from the resulting map above:
+
+```elixir
+kevin = %{name: "Kevin", age: 49, works_at: "Initech"}
+```
+
+Same result as above it. To retrieve a field, I will be able to use the [] operator:
+
+```elixir
+IO.inspect(kevin[:works_at])
+IO.inspect(kevin[:non_existant_field])
+```
+
+```elixir
+kevin.age
+```
+
+Atom keys again recieve special syntax treatment. With this syntax, I'll get an error if I try to fetch a nonexistent field, *not just `nil`*:
+
+<!-- livebook:{"continue_on_error":true} -->
+
+```elixir
+kevin.non_existant_field
+```
+
+To change a field value, I will be able to use the following:
+
+```elixir
+next_years_kevin = %{kevin | age: 50}
+```
+
+This syntax can be used to change multiple attributes as well:
+
+```elixir
+%{kevin | age: 51, works_at: "ERC"}
+```
+
+However, Ill only be able to modify values that already exist in the map. This makes the update syntax a perfect choice for powering maps that represent structures. If I mistype the field name, I'll get an immediate runtime error which is what I should want.
+
+<!-- livebook:{"continue_on_error":true} -->
+
+```elixir
+%{kevin | works_in: "ERC"}
+```
+
+Using maps to hold structured data is a frequent pattern in Elixir. The common pattern is to provide all the fields while creating the map, using atoms as keys. If the value for some field isn't available, I can set it to `nil`. Such a map, then, always has all the fields. I can then modify with the update expression and fetch a desired field wiht the `a_map.some_field` expression.
+
+Of course, such data is still a map, so I can also use the functions from the `Map` module, such as `Map.put/3` or `Map.fetch/2`. However, these functions are usually suitable for cases in which maps are used to manage dynamic key-value stores.
+
+<!-- livebook:{"break_markdown":true} -->
+
+#### 2.4.7 Binaries and Bitstrings
+
+So a binary is a chunk of bytes, *technically a chunk of bits divisible by 8*. I can create binaries by enclosing the byte (8 bits) sequence between `<<` and `>>` operators. The following creates a 3-byte (24-bit) binary:
+
+```elixir
+<<1,2,3>>
+```
+
+Each number represents teh value of the corresponding byte. If I provide a byte greater than 255, it will be truncated to the byte size (*which is 8 by default*):
+
+```elixir
+IO.inspect(<<255>>)
+IO.inspect(<<256>>)
+IO.inspect(<<257>>)
+IO.inspect(<<512>>)
+```
+
+As seen, truncating down to 8 bytes removes anything in the 9+ binary slots. So
+
+* <<255>> -> 00000000 11111111 -> 11111111
+* <<256>> -> 00000001 00000000 -> 00000000
+* <<257>> -> 00000001 00000001 -> 00000001
+* <<512>> -> 00000010 00000000 -> 00000000
+
+I can also specify the size of each value and, thus, tell the compiler how many bits to use for that particular value:
+
+```elixir
+# use 16 bits instead of default 8
+<<257::16>>
+```
+
+This expression places the number 257 into 16 bits of consecutive memory space. The output indicates that I'm using 2 bytes, both with a value of 1. This is due to the binary representation of 257, which, is in 16-bit form written as `00000001 00000001`.
+
+The size specifier is in bits and need not be a multiplier of 8 (a byte). The following creates a binary by combining two 4-bit values:
+
+```elixir
+<<1::4,15::4>>
+```
+
+The result has 1 byte (8 bits) and is represented in the output using the normalized format 31 (0001 1111)
+
+If the total size of all the values isn't a multiple of 8, the binary is called a *bit string* -- a sequence of bits:
+
+```elixir
+<<1::1,0::1,1::1>>
+```
+
+I can also concatenate two binaries or bitstrings with the operator `<>`:
+
+```elixir
+<<1,2>> <> <<3,4>>
+```
+
+There's much more that can be done with binaries, but for the moment, I'll put them aside. The most important thing I need to know about binaries is that they're consecutive sequences of bytes. Binaries play an important role in support for Elixir strings.
+
+<!-- livebook:{"break_markdown":true} -->
+
+#### 2.4.8 Strings
