@@ -1,6 +1,6 @@
 # Pattern Matching
 
-## Section
+## Pattern Matching
 
 ### What's a Term?
 
@@ -32,7 +32,7 @@ If the keys are anything but atoms, we must use the general `=>` form. For examp
 %{"method" => "GET", "path" => "/wildthings"}
 ```
 
-### Diving deeper
+## Diving Deeper - Pattern Matching Documentation
 
 #### [Pattern Matching](https://hexdocs.pm/elixir/pattern-matching.html)
 
@@ -224,3 +224,139 @@ Because `x` was bound to the value of `1` when it was pinned this last example c
 ```
 
 And that's our introduction to pattern matching. Pattern matching is very common in many language constructs and they can be further augmented with guards.
+
+## String.split Documentation
+
+#### [String.split](https://hexdocs.pm/elixir/String.html#split/1)
+
+#### split(binary) - @spec split(t()) :: [t()]
+
+This divides a string into substrings at each Unicode whitespace occurrence with leading and trailing whitespace **ignored**.
+
+Groups of whitespace are treated as a single occurence. Divisions do not occur on non-breaking whitespace.
+
+```elixir
+IO.inspect(String.split("foo bar"))
+IO.inspect(String.split("foo" <> <<194,133>> <> "bar"))
+IO.inspect(String.split("  foo     bar  "))
+IO.inspect(String.split("no\u00a0break"))
+
+```
+
+Removes empty strings, like when using `trim: true` in `String.split/3`
+
+```elixir
+String.split(" ")
+```
+
+#### split(string, pattern, opts \\ [])<br>@spec split(t(), pattern(), split_opts()) :: [t()]<br>@spec split(t(), Regex.t(), Regex.split_opts()) :: [t()]
+
+Divides a string into parts based on a pattern. Returns a lisit of these parts. The `pattern` may be a string, a list of strings, a regular expression, or a compiled pattern. The string is split into as many parts as possible by default, but can be controlled via the `:parts` option. Empty strings are only removed from the result if the `:trim` option is set to true. When the pattern used is a regex, the string is split using `Regex.split/3`. If the pattern can't be found, a list containing the origin string will be returned.
+
+<!-- livebook:{"break_markdown":true} -->
+
+##### Options
+
+* `:parts` (positive integer or `:infinity`) - the string is split into at most as many parts as this option specifies. If `:infinity`, the string will be split into all possible parts. `:infinity` is the default.
+* `:trim`(boolean) - if `true`, empty strings are removed from the resulting list.
+
+This function also accepts all options accepted by `Regex.split/3` if pattern is a regex.
+
+**Examples**:
+
+```elixir
+# Splitting with a string pattern
+IO.inspect(String.split("a,b,c",","))
+IO.inspect(String.split("a,b,c",",",parts: 2))
+IO.inspect(String.split(" a b c "," ",trim: true))
+
+```
+
+```elixir
+# A list of patterns:
+String.split("1,2  3,  4", [" ", ","], trim: true)
+
+```
+
+```elixir
+# A regular expression:
+IO.inspect(String.split("a,b,c",~r{,}))
+IO.inspect(String.split("a,b,c",~r/,/,parts: 2))
+IO.inspect(String.split(" a b c ",~r/\s/,trim: true))
+IO.inspect(String.split("abc",~r{b},include_captures: true))
+
+```
+
+```elixir
+# A compiled pattern:
+pattern = :binary.compile_pattern([" ",","])
+String.split("1,2  3, 4 ",pattern,trim: true)
+
+```
+
+```elixir
+# Splitting on empty string returns graphemes:
+IO.inspect(String.split("abc",""))
+IO.inspect(String.split("abc","",trim: true))
+IO.inspect(String.split("abc","",parts: 1))
+IO.inspect(String.split("abc","",parts: 3))
+
+```
+
+```elixir
+# Splitting on a non-existent pattern returns the original string
+String.split("abc",",")
+
+```
+
+####
+
+<!-- livebook:{"break_markdown":true} -->
+
+I need to be aware that this function can split within or across grapheme boundaries. For example, taking a grapheme "é" which is made of "e" and acute accent. The following will split the string into two parts:
+
+```elixir
+String.split(String.normalize("é",:nfd),"e")
+```
+
+However, if "é" is represented by the single character "e with acute" accent, then it will split the string into just one part.
+
+```elixir
+String.split(String.normalize("é",:nfc),"e")
+```
+
+When using both the `:trim` and the `:parts` option, the empty values are removed as the parts are computed (if any). No trimming happens after all parts are computed.
+
+```elixir
+# so if its not computing parts anymore, it stops trimming
+IO.inspect(String.split(" a b c "," ",trim: true,parts: 2))
+IO.inspect(String.split(" a b c  "," ",trim: true, parts: 3))
+
+```
+
+## List.first Documentation
+
+#### [List.first](https://hexdocs.pm/elixir/List.html#first/2)
+
+#### first(list, default \\ nil)<br>@spec first([], any()) :: any()<br>@spec first([elem, ...], any()) :: elem when elem: var
+
+Returns the first element in `list` or `default` if `list` is empty.
+
+`first/2` has been introduced in Elixir v1.12.0, while `first/1` has been available since v1.0.0
+
+```elixir
+IO.inspect(List.first([]))
+IO.inspect(List.first([],1))
+IO.inspect(List.first([1]))
+IO.inspect(List.first([1,2,3]))
+```
+
+#### first!(list)<br>@spec first!([elem,...]) :: elem when elem: var
+
+Returns the first element in `list`. If `list` is empty, an error is raised.
+
+```elixir
+IO.inspect(List.first!([1]))
+IO.inspect(List.first!([1,2,3]))
+IO.inspect(List.first!([]))
+```

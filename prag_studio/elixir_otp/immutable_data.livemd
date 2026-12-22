@@ -1,0 +1,211 @@
+# Immutable Data Notes
+
+## Immutable Data
+
+#### Accessing Map Values with Atoms vs Strings
+
+Suppose we have the following map defined:
+
+```elixir
+conv = %{method: "GET", path: "/wildthings"}
+```
+
+The keys are atoms, so to get the values associated with the keys we can use the square-bracket syntax:
+
+```elixir
+IO.inspect(conv[:method])
+IO.inspect(conv[:path])
+```
+
+The square-bracket syntax works with all maps. However, when the keys are atoms, I can also use the dot notation:
+
+```elixir
+IO.inspect(conv.method)
+IO.inspect(conv.path)
+```
+
+Now suppose we use strings instead of atoms as the map keys:
+
+```elixir
+conv2 = %{"method" => "GET", "path" => "/wildthings"}
+```
+
+To access the same values as before we ***must*** use strings with square-bracket syntax:
+
+```elixir
+IO.inspect(conv2["method"])
+IO.inspect(conv2["path"])
+```
+
+Trying to use an atom returns `nil` because no such key exists
+
+```elixir
+conv2[:method]
+```
+
+It's also worth noting that the dot notation only works for keys that are atoms and if not found, rather than `nil`, it raises an error:
+
+```elixir
+conv2.method
+```
+
+#### Gotcha: String Lengths
+
+A sequence of bytes in Elixir is referred to as a *binary*. I'll rarely need to grovel around at the byte level (segun ellos 😏), but its important to understand that double-quoted Elixir strings are represented internally as a sequence of bytes. Thus, double-quoted strings are binaries. Here's one reason that's important to know:
+
+Let's say I have a string variable representing a response body:
+
+```elixir
+resp_body = "Bears, Lions, Tigers"
+```
+
+In the video, we got the length of this string using the `String.length/1` function:
+
+```elixir
+String.length(resp_body)
+```
+
+Since the string is a binary, I can get the number of bytes in the string using the built-in `byte_size/1` function:
+
+```elixir
+byte_size(resp_body)
+```
+
+No surprise there that both functions return the same number: 20.
+
+But now suppose we change "Lions" to "Liöns"
+
+```elixir
+resp_body2 = "Bears, Liöns, Tigers"
+```
+
+The length of the string is still 20:
+
+```elixir
+String.length(resp_body2)
+```
+
+But the number of bytes has increased from 20 to 21:
+
+```elixir
+byte_size(resp_body2)
+```
+
+Why? Well, a string is a **UTF-8 encoded binary** and the character "ö" takes 2 bytes to be represented in UTF-8. So even though the string has 20 characters, the number of bytes in that string is 21.
+
+Now this isn't a problem for the response body strings I'll be using with this training. However, using `String.length/1` to set the value of the `Content-Length` header in the response won't be correct for all possible UTF-8 encoded strings. The `Content-Length` header must indicate the size of the body in *bytes*. Therefore, it's better to use the `byte_size/1` function to get the number of bytes
+
+<!-- livebook:{"force_markdown":true} -->
+
+```elixir
+"""
+Content-Length: #{byte_size(conv.resp_body)}
+"""
+```
+
+## Diving Deeper - Map Module
+
+#### [Map Module](https://hexdocs.pm/elixir/Map.html)
+
+Maps are the "go to" key-value data store structure in Elixir.
+
+Maps can be created with the `%{}` syntax, and key-value pairs can be expressed as `key => value`:
+
+```elixir
+IO.inspect(%{})
+IO.inspect(%{"one" => :two, 3 => "four"})
+```
+
+Key-value pairs in a map do not follow any order (that's why the printed map in th example is more than likely different than the map created).
+
+Maps do not impose any restriction on th ekey type: **anything** can be a key in a map. As a key-value structure, maps do not allow duplicate keys. Keys are compared using the exact-equality operator `===/2`. If colliding keys are defined in a map literal, the last one prevails.
+
+When the key in a key-value pair is an ***atom***, the `key: value` shorthand syntax can be used (as in many other special forms):
+
+```elixir
+%{a: 1,b: 2}
+```
+
+and if I want to mix the shorthand syntax with `=>`, ***the shorthand syntax must come a the end***:
+
+```elixir
+%{"hello" => "world", a: 1, b: 2}
+```
+
+Keys in maps can be accessed through some of the functions in this module (such as `Map.get/3` or `Map.fetch/2`) or through the `map[]` syntax provided by the `Access` module:
+
+```elixir
+map = %{a: 1, b: 2}
+IO.inspect(Map.fetch(map, :a))
+IO.inspect(map[:b])
+IO.inspect(map["non_existing_key"])
+```
+
+To access atom keys, one may also use `map.key` notation. Ntoe that `map.key` will raise a `KeyError` if the `map` doesn't contain the `:key`, compared to `map[:key]`, that will return `nil`.
+
+```elixir
+map = %{foo: "bar", baz: "bong"}
+IO.inspect(map.foo)
+IO.inspect(map.non_exisiting_key)
+
+```
+
+> ##### Avoid Parenthesis
+> 
+> ⚠️ 
+> Do not add parenthesis when accessing fields, such as in `data.key()`. If parenthesis are used, Elixir will expect `data` to be an atom representing a module and attempt to call the *function* `key/0` on it.⚠️
+
+The two syntaxes for accessing keys reveal the dual nature of maps.
+
+* The `map[key]` syntax is used for dynamically created maps that may have any key, of any type.
+* The `map.key` syntax is used with maps that hold a predetermined set of atoms keys, which are expected to always be present. Structs, defined via `defstruct/1`, are one example of such *static maps*, where the keys can also be checked during compile time.
+
+Maps can be pattern matched on as well. When a map is on the left-hand side of a pattern match operator, it will match if the map on the right-hand side contains the ***keys*** on the left-hand side and their values match the ones on the left-hand side (*or will be bound to a variable*). This means that an empty map matches ***every*** map.
+
+```elixir
+%{} = %{foo: "bar"}
+%{a: a} = %{:a => "It worked", "b" => 2, [:c, :e, :e] => 3}
+a
+```
+
+But this will raise an `MatchError` exception:
+
+```elixir
+%{c: 3} = %{:a => 1, 2 => :b}
+```
+
+Variables can be used as map keys both when writing map literals as well as when matching:
+
+```elixir
+n = 1
+%{n => :one}
+%{^n => :one} = %{1 => :one, 2 => :two, 3 => :three}
+
+```
+
+Maps also support a specific update syntax to update the value stored under ***exisiting*** keys. I can update using the atom keys syntax:
+
+```elixir
+map = %{one: 1, two: 2}
+%{map|one: "one"}
+
+```
+
+Or any other keys:
+
+```elixir
+other_map = %{"three" => 3, "four" => 4, "five" => 5}
+%{other_map | "three" => "three", "four" => "four"}
+```
+
+When a key that does not exist in a map is updated a `KeyError` exception will be raised:
+
+```elixir
+%{map | three: 3}
+```
+
+The functions in this module that need to find a specific key work in logarithmic time. This means that the time it takes to find keys grows a the map grows, but it's not directly proportional to the to the map size. In comparison to finding an element in a list, it performs better because lists have a linear time complexity ($O(n)$) while maps have a logarithmic TC ($O(logn)$). Some functions, such as `keys/1` and `values/1`, do run in linear time because they need to touch every element in the map.
+
+Maps also implement the `Enumerable` protocol, so many functions to work with maps are found in the `Enum` module. Additionally, the following functions for maps are found in `Kernel`:
+
+* `map_size/1`
