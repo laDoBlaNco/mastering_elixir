@@ -1,0 +1,132 @@
+# Serving Files
+
+## Notes
+
+#### Exercise: Read an HTML Form File
+
+---
+
+In the **prepared-files** directory of the code bundle, I'll find the file, **form.html**. Copy or create this file in the *pages* folder.
+
+We'll use this basic HTML form a bit later to create a new bear. For now though, just define a route that handles requests for `/bears/new` and responds by serving the **form.html** file. Here's the request to use:
+
+<!-- livebook:{"force_markdown":true} -->
+
+```elixir
+request = """
+GET /bears/new HTTP/1.1
+Host: example.com
+User-Agent: ExampleBrowser/1.0
+Accept: */*
+
+"""
+```
+
+I'll end up with a small bit of duplication when it comes to getting the absolute path to the file, but we'll tidy that up later. Make sure to handle both success and failure cases. In this case I'll use a case expression since its readable, and there's no benefits to using multi-clauses in this case. Also we are dealing on what to do with the result of a function call, so its not branching on the arguments to the function, but rather on a step inside the function
+
+***Passed - I used a mixture of piping direclty into a case, cleaner than both results in the course in my opinion***. Rethinking this one. I avoided using the multi-clauses because I didnt want to repeat the handle_file function, but in reality I'll be reusing the same ones I already have set up, so in reality, its just a matter of dropping it in the pipeline. That changes my design a bit to use the same pipeline style I used for 'about.html', and reusing the handle_file functions.
+
+<!-- livebook:{"break_markdown":true} -->
+
+#### Exercise: Serve Arbitrary Page Files
+
+---
+
+Suppose I had other static pahges in the **pages** directory such as **contact.html**, **faq.html**, and so on. I already know how to define separate *route* functions that serve each of those files. Instead, how would I define one generic `route` function that handles the following requests:
+
+<!-- livebook:{"force_markdown":true} -->
+
+```elixir
+/pages/contact
+/pages/faq
+/pages/any-other-page
+```
+
+It's important to note that I wouldn't want to permit this in a production-quality web server. It's a security risk that allows for trivial path traversal, and other avenues for exploits. So I need to consider it purely an academic exercise.
+
+***Passed***
+
+<!-- livebook:{"break_markdown":true} -->
+
+#### Exercise: Explore the Docs
+
+---
+
+The `File` and `Path` modules define familiar functions for working with (***wait for it***) files and paths. Open an `iex` session and use the `h` helper function to pull up the documentation for these modules. Spend a few minutes looking through the functions to get a sense of what's possible.
+
+## Diving Deeper
+
+##### File.read/1 Documentation<br>@spec read(Path.t(), [exists_option]) :: {:ok, binary()} | {:error, posix() | :badarg | :terminated | :system_limit} when exists_option: :raw
+
+---
+
+Returns `{:ok, binary}`, where `binary` is a binary data object that contains the contents of `path`, or `{:error, reason}` if an error occurs.
+
+Typical error reasons are:
+
+* `:enoent` - the file doesn't exist
+* `:eacces` - missing permission for reading the file, or for searching one of the parent directories
+* `:eisdir` - the named file is a directory
+* `:enotdir` - a component of the file name is not a directory; on some platforms, `:enoent` is returned instead
+* `:enomem` - there is not enough memory for the contents of the file
+
+You can use `:file.format_error/1` to get a descriptive string of the error.
+
+Options (since v1.20)
+The supported options are:
+
+* `:raw` - a single atom to byass the file server and only check for the file locally
+
+Examples:
+
+<!-- livebook:{"force_markdown":true} -->
+
+```elixir
+File.read("hello.txt")
+#=> {:ok, "world"}
+
+File.read("non_existing.txt")
+#=> {:error, :enoent}
+```
+
+##### File.read!<br>@spec read!(Path.t(), [exists_option]) :: binary() when exists_options: :raw
+
+---
+
+Returns a binary with the contents of the given filename, or raises a `File.Error` exception if an error occurs.
+
+Options (since v1.20)
+The supported options are:
+
+* `:raw` - a single atom to bypass the file server and only check for the file locally
+
+Examples:
+
+<!-- livebook:{"force_markdown":true} -->
+
+```elixir
+File.read!("hello.txt")
+#=> "world"
+
+File.read!("non_existing.txt")
+# ** (File.Error) could not read file "non_existing.txt": no such file or directory
+```
+
+<!-- livebook:{"break_markdown":true} -->
+
+#### Path.expand/1<br>@spec expand(t()) :: binary()
+
+---
+
+Converts teh path to an absolute one, expanding any `.` and `..` components and a leading `~`. If relative path is provided it is expanded relatively to the current working directory.
+
+Examples:
+
+```elixir
+IO.inspect(Path.expand("/foo/bar/../baz"))
+IO.inspect(Path.expand("foo/bar/../baz"))
+```
+
+##### Path.expand/2<br>@spec expand(t(), t()) :: binary()
+
+---

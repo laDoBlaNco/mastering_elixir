@@ -1,0 +1,84 @@
+# Advanced Pattern Matching
+
+## Notes
+
+#### Exercise: Implement DELETE
+
+---
+
+How would I define a route that handles a DELETE request?
+
+```elixir
+request = """
+DELETE /bears/1 HTTP/1.1
+Host: example.com
+User-Agent: ExampleBrowser/1.0
+Accept: */*
+
+"""
+```
+
+Since I don't have enough information to *actually* delete it from the dbase, I'm assuming the exercise is just to create the route:
+
+<!-- livebook:{"force_markdown":true} -->
+
+```elixir
+def route(conv, "DELETE", "/bears/"<>id) do
+  Map.delete(conv, "/bears/"<>id) # I think
+end
+```
+
+<!-- livebook:{"break_markdown":true} -->
+
+Well that wasn't fair. I wasn't given the needed information to create a valid solution. But apparently this is what they were looking for, ***not allowing the bear to be deleted***.
+
+<!-- livebook:{"force_markdown":true} -->
+
+```elixir
+def route(conv, "DELETE", "/bears/" <> _id) do
+  %{conv | status: 403, resp_body: "Deleting a bear is forbidden!"}
+end
+```
+
+<!-- livebook:{"break_markdown":true} -->
+
+#### Alternate Syntax
+
+---
+
+So in the video we saw the following **status_reason** function:
+
+<!-- livebook:{"force_markdown":true} -->
+
+```elixir
+defp status_reason(code) do
+  %{
+    200 => "OK",
+    201 => "Created",
+    401 => "Unauthorized",
+    403 => "Forbidden",
+    404 => "Not Found",
+    500 => "Internal Server Error"
+  }[code]
+end
+```
+
+The keys are numbers, not atoms, so we need to sue the square-bracket syntax to access the reason associated with the `code`.
+
+Alternatively, we could use a temporary variable for the map, like so (*though I think the origianl version is more elegant*):
+
+<!-- livebook:{"force_markdown":true} -->
+
+```elixir
+defp status_reason(code) do
+  codes = %{
+    200 => "OK",
+    201 => "Created",
+    401 => "Unauthorized",
+    403 => "Forbidden",
+    404 => "Not Found",
+    500 => "Internal Server Error"    
+  }
+  codes[code] # this doesn't really seem to be the elixir way though. 
+end
+```

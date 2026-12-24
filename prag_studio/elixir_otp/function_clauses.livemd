@@ -3,3 +3,82 @@
 ## Function Clauses
 
 ### HTTP Request
+
+First let's start with the request we pasted in the video:
+
+```elixir
+request = """
+GET /bears HTTP/1.1
+Host: example.com
+User-Agent: ExampleBrowser/1.0
+Accept: */*
+
+"""
+```
+
+#### There's Another Way!
+
+If you've played around with Elixir prior to this course, which I have, then you might be thinking: "Hey, there's another way to do this!". And you'd be right! Instead of passing three arguments to the **route** function clauses, I could just pass the **conv** map and pattern match on it like so:
+
+```elixir
+defmodule Another_Way do
+  def route(%{method: "GET", path: "/wildthings"} = conv) do
+    %{conv | resp_body: "Bears, Lions, Tigers"}  
+  end
+  def route(%{method: "GET", path: "/bears"} = conv) do
+    %{conv | resp_body: "Teddy, Smokey, Paddington"}
+  end
+end
+```
+
+If however I'm new to Elixir, which I am actually, then maybe I haven't learned all the ins and outs of pattern matching on maps, but we'll get to it in this course as well as EIA.
+
+<!-- livebook:{"break_markdown":true} -->
+
+#### Parenthesis
+
+When calling a function with arguments, ()s are optional as long as their absence does not introduce ambiguity.
+
+For example, in the video we used ()s when calling the `route/3` function which takes three arguments:
+
+<!-- livebook:{"force_markdown":true} -->
+
+```elixir
+route(conv,conv.method,conv.path)
+```
+
+But if preferred, I could write:
+
+<!-- livebook:{"force_markdown":true} -->
+
+```elixir
+route conv,conv.method,conv.path
+```
+
+There really isn't any ambiguity here.
+
+However, ()s are reqired when piping into a function call. For example, I'll get a warning about the following code being ambiguous:
+
+```elixir
+[method,path,_] = 
+  request
+  |> String.split "\n"
+  |> List.first
+  |> String.split " "
+```
+
+Using ()s makes it unabiguous:
+
+```elixir
+[method, path, _] = 
+  request
+  |> String.split("\n")
+  |> List.first
+  |> String.split(" ")
+```
+
+so our general rule is to use ()s when calling functions to avoid any ambiguity. However, sometimes we're inconsistent. For example, when calling `IO.puts` it just feels more natural to omit the ()s, though the formatter will actually put them back in.
+
+```elixir
+IO.puts "Kevin"
+```
