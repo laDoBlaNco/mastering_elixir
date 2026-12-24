@@ -1069,3 +1069,356 @@ There's much more that can be done with binaries, but for the moment, I'll put t
 <!-- livebook:{"break_markdown":true} -->
 
 #### 2.4.8 Strings
+
+It may come as a surprise, but Elixir doesn't have a dediated String type. Instead, strings are represented using either binary or list types
+
+<!-- livebook:{"break_markdown":true} -->
+
+##### Binary Strings
+
+The most common way to use strings it so specify them with the familiar double-quotes syntax:
+
+```elixir
+"This is a string"
+```
+
+The result is printed as a string, but underneath, it's a binary -- nothing more than a consecutive sequence of 8-bit bytes.
+
+Elixir provides support for embedded string expressions (interpolation). I will be able to use #{} to place an Elixir expression in a string constant. The expression is immediately evaluated, and it string representation is placed at the corresponding location in the string:
+
+```elixir
+"Embedded expression: #{3 + 0.14}"
+```
+
+Classical \ escaping works as expected:
+
+```elixir
+IO.puts("\r\n\"\\")
+```
+
+And strings don't need to finish on the same line:
+
+```elixir
+"
+This is
+a multiline string
+"
+```
+
+**Note** its not that the compiler ignores the space or newline, but its  recognizes and registers the '\n'.
+
+Elixir provides another syntax  for declaring strings, or *sigils*. In this approach, I enclose the string inside `~s()`:
+
+```elixir
+~s(This is also a string)
+```
+
+Sigils can be useful if I want to include quotes in a string. Especially since, unlike some other languages, using '' isn't an option.
+
+> A sigil is a symbolic mark or seal—historically a pictorial "signature" for a spirit or a signet stamp, and in modern practice a stylized glyph representing a personal intention or outcome. The word comes from the Latin sigillum ("seal" or little stamped figure)
+
+```elixir
+~s("Do... or do not. There is no try." -Master Yoda)
+```
+
+There's also an uppercase version `~S` that doesn't handle interpolation or escape characters. This would be like a raw string maybe? 🤔
+
+```elixir
+IO.inspect(~S(Not interpolated #{3 + 0.14}))
+IO.inspect(~S(Not escaped \n))
+```
+
+Finally, there's a special *heredocs* syntax, which supports better formatting for multiline strings. Heredocs strings start with a """. The ending """ *must be on its own line*:
+
+```elixir
+"""
+Heredoc must end on its own line"""
+"""
+```
+
+Because strings are binaries, I will be able to concatenate them with the `<>` operator:
+
+```elixir
+"String" <> " " <> "concatenation"
+```
+
+Many helper functions are available for working with binary strings. Most of which reside in the [`String` module](https://elixir.hexdocs.pm/String.html).
+
+<!-- livebook:{"break_markdown":true} -->
+
+##### Character Lists
+
+A *character list* (also called a *charlist*) is a list in which each element is an integer code point of the corresponding character. For example, the letters `ABC` could be represented as the list `[65,66,67]`:
+
+```elixir
+IO.puts([65,66,67])
+[65,66,67]
+```
+
+I can also create the list using the `~c` sigil:
+
+```elixir
+IO.puts(~c"ABC")
+```
+
+Another option is to use single quotes, but starting in Elixir 1.15, the recommended method is to use `~c`. The Elixir formatter converts single quotes into a sigil equivalent. In addition, character lists are printed in the shell using the `~c` syntax:
+
+```elixir
+IO.inspect('ABC')
+IO.inspect(~c"ABC")
+IO.inspect([65,66,67])
+```
+
+Character lists aren't compatible with binary strings. Most of the operations from the `String` module won't work with charlists. In general, I should prefer binary strings over charlists.
+
+Occasionally, some functions work only with charlists. This mostly happens with pure Erlang libraries. In this case, I can convert a binary string to a character list version, using the `String.to_charlist/1` function:
+
+```elixir
+String.to_charlist("ABC")
+```
+
+To convert it back to a  binary string, I can use `List.to_string/1`:
+
+```elixir
+List.to_string(~c"ABC")
+```
+
+In general, I should prefer binary strings as much as possible, using charlists only when some third-part library (most often written in Erlang) requires it.
+
+<!-- livebook:{"break_markdown":true} -->
+
+#### 2.4.9 First-class Functions
+
+In Elixir, a function is a first-class citizen, which means it can be assigned to a variable. Here, assigning a function to a variable does **not** mean calling the function and storing its *result* to a variable. Instead, the function definition **itself** is assigned, and I can use the variable to then ***call*** the function.
+
+Let's look at some examples. To create a function variable, I can use the `fn` expression (which is for anony funcs):
+
+```elixir
+square = fn x -> x * x end
+```
+
+The variable `square` now contains a function that computes the square of a number. Because the functions isn't bound to a global name, it's also called an *anonymous* function or *lambda*.
+
+Note that the list of arguments ***isn't*** enclosed in ()s. Technically, I can use ()s, but the prevalent convention, also enforced by the formatter, is to omit the ()s. At first glance, this looks inconsistent, but there's a good reason for this convention, which will be explained in chapter 3.
+
+I can then call this function by specifying the variable name followed by a dot `.` and the arguments:
+
+```elixir
+square.(5)
+```
+
+**NOTE** It might seem strange that the `.` operator is needed here. In this context its purpose is to make the code more explicit. when I encounter a `square.(5)` expression in the source code, I know that an anonymous function is being invoked. In contrast, the expression `square(5)` is invoking a *named* function defined somewhere else in the module. Without the `.`, I'd need to parse teh surrounding code to understand whether I'm calling a *named* or *anonymous* function.
+
+Since functions can be stored in a variable, they can be passed as arguments to other functions. This is often used to allow clients to parameterize generic logic. For example, the function `Enum.each/2` implements the generic iteration -- it can iterate over anything enumerable, such as lists. The function `Enum.each/2` takes two arguments:
+
+* an enumerable and
+* a one-arity lambda (*an anony function that accepts one argument*)
+
+It iterates through the enumerable and calls the lambda for each element. The clients provide the lambda to specify what they want to do with each element.
+
+The following snippet uses `Enum.each` to print  each value of a list to the screen:
+
+```elixir
+print_element = fn x -> IO.puts(x) end
+Enum.each([1,2,3,4,5],print_element)
+```
+
+Of course, I don't need a temp variable to pass in the lambda to `Enum.each`:
+
+```elixir
+Enum.each([1,2,3,4,5],fn x -> IO.puts(x) end)
+```
+
+Notice how the lambda simply forwards all arguments to `IO.puts`, doing no other meaningful work. For such cases, Elixir makes it possible to directly reference the function and have an even more compact lamda function. Instead of writing `fn x -> IO.puts(x) end`, I can write `&IO.puts/1`.
+
+The `&` operator, also known as the *capture* operator, takes the full function qualifier -- a module name, a function name, and an arity -- and turns that function into a lambda that can be assigned to a variable. I can use the capture operator to simly the call to `Enum.each`:
+
+```elixir
+Enum.each([1,2,3,4,5],&IO.puts/1)
+```
+
+The capture operator can also be used to shorten the lambda definition, making it possible to omit explicit argument naming as well for slighly more compolex logic. For example, I can change the definition:
+
+<!-- livebook:{"force_markdown":true} -->
+
+```elixir
+lambda = fn x,y,z -> x * y + z end
+```
+
+into a more compact form:
+
+```elixir
+lambda = &(&1 * &2 + &3)
+```
+
+This snippet creates a three-arity lambda. Each argument is referred to via the `&n` placeholder, which identifies the *n*th argument of the function. I can then call this lambda like any other:
+
+```elixir
+lambda.(2,3,4)
+```
+
+The return value `10` amounts to `2 x 3 + 4`, as specified in the lambda definition.
+
+<!-- livebook:{"break_markdown":true} -->
+
+##### Closures
+
+A lambda can reference any variable from the outside scope:
+
+```elixir
+outside_var = 5
+```
+
+```elixir
+my_lambda = fn -> IO.puts(outside_var) end
+```
+
+```elixir
+my_lambda.()
+```
+
+As long as I hold the reference to `my_lambda`, the variable `outside_var` is also accessible. This is known as *closure*; by holding a reference to a lambda, I indirectly hold a reference to all variables it uses, even if those variables are from the external scope.
+
+A closure always captures a specific memory location. Rebinding a variable doesn't affect the previously defined lambda that references the same symbolic name. *O sea, the closure is around or references the memory location, not the variable itself*:
+
+```elixir
+outside_var = 6
+my_lambda.()
+```
+
+The preceding code illustrates another important point. Normally, after I have rebound `outside_var` to the value `6`, the original memory location would be eligible for gc. But since `my_lambda` captures the original location (*the one that olds the number 5*) and I'm still referencing that lambda, the original location isn't available for gc.
+
+<!-- livebook:{"break_markdown":true} -->
+
+#### 2.4.10 Other Built-in Types
+
+There are a couple of types I still haven't seen. I won't deal with them in depth, but they're worth mentioning for the sake of completeness:
+
+> * A *reference* is an almost unique piece of ifnormation in the BEAM instance. It's generated by calling `Kernel.make_ref/0` (or `make_ref`). According to the Elixir documentation, a reference will reoccur after approximately $2^{82}$ calls. But if I were to restart a BEAM instance, reference generation starts from the beginning, so its uniquesness is guaranteed only during the lifetime of the BEAM instance.
+> * A *process identifier* (PID) is used to identify an Erlang process. PIDs are important when cooperating between concurrent tasks, and I'll learn about them in chapter 5 when I see Erlang processes.
+> * The *port identifier* is important when using ports. It's a mechanism used in Erlang to talke to the outside world. File I/O and communication with external programs are done through ports. Ports are outside the scope of this particular book.
+
+With that, I've seen all the basic types. As seen, Elixir as a simple type system, consisting of only a handful of data types.
+
+Of course, higher-level types are also available, which build on these basic types to provide additional functionality. Now I'll look at some of the most important types that ship with Elixir.
+
+<!-- livebook:{"break_markdown":true} -->
+
+#### 2.4.11 Higher-level Types
+
+The aforementoned built-in types are inherited from the Erlang world. After all, Elixir code runs on BEAM, so its tpe system is heavily influenced by the Erlang foundations. But on top of these basic types, Elixir provides some higher-level abstractions. The ones most frequently used are  `Range`, `Keyword`, `MapSet`, `Date`, `Time`, `NaiveDateTime`, and `DateTime`. Ill examine each of them briefly:
+
+<!-- livebook:{"break_markdown":true} -->
+
+##### Range
+
+A *range* is an abstraction that allows me to represent a range of numbers. Elixir even provides special syntax for defining ranges:
+
+```elixir
+range = 1..2
+
+```
+
+Then I can ask if a number falls in the range by using the `in` operator:
+
+```elixir
+IO.inspect(2 in range)
+IO.inspect(-1 in range)
+
+```
+
+Ranges are enumerable, so functions from the `Enum` module know how to work with them. Earlier, I saw `Enum.each/2`, which iterates through an enumerable. The following example uses this function with a range to print the first three natural numbers:
+
+```elixir
+Enum.each(1..3, &IO.puts/1)
+```
+
+Range isn't a special type. Internally, it's represented as a map taht contains range boundaries. Therefore, a range memory footprint is small and constant, regardless of the number of "elements" it represents. A million-number range is still just a small map. For more information on ranges, I can check the docs for the [`Range` module](https://hexdocs.pm/elixir/Range.html).
+
+<!-- livebook:{"break_markdown":true} -->
+
+##### Keyword Lists
+
+A *keyword* list is a special case of a list, where each element is a two-element tuple, and the first element of each tuple is an atom. The second element can be of any type. Here's an example:
+
+```elixir
+days = [{:monday,1},{:tuesday,2},{:wednesday,3}]
+```
+
+Elixir supports a slightly shorter syntax as can be seen in the result above, since we are dealing with atoms. (*just like with maps*)
+
+```elixir
+days = [monday: 1,tuesday: 2,wednesday: 3]
+```
+
+Both expressions yield the same result: a list of pairs. Arguably, teh second is a bit more elegant.
+
+Keyword lists are often used for small-size key-value structures, where keys are atoms. Many useful functions are available in the [`Keyword` module](https://hexdocs.pm/elixir/Range.html). For example, `Keyword.get/2` to fetch the value for a key:
+
+```elixir
+IO.inspect(Keyword.get(days,:monday))
+IO.inspect(Keyword.get(days,:noday))
+```
+
+Just like with maps, I can also use the [] operator to fetch a value:
+
+```elixir
+days[:tuesday]
+```
+
+Need to remember though that this is still a list, the complexity of which is $0(n)$.
+
+Keyword lists are most often useful for allowing clients to pass an arbitrary number of optional arguments. For example, the result of the function `IO.inspect`, which prints a string representation of a term to the console, can be controlled by providing additional options through a keyword list:
+
+```elixir
+
+IO.inspect([100,200,300])
+IO.inspect([100,200,300],width: 3)
+```
+
+In fact, as seen above, this pattern is so frequent that Elixir allows me to omit the square brackets if the last argument is a keyword list:
+
+```elixir
+IO.inspect([100,200,300],width: 3, limit: 1)
+```
+
+Notice that, in this example, I'm still sending two arguments to `IO.inspect/2`: a list of numbers and a two-element keyword list. But this snippet demonstrates how to **simulate** optional arguments. *O sea, its still only 2 arguments but it looks and acts like a variadic solution*. I can accept a keyword list as the last argument of my function and make that argument default to an empty list:
+
+```elixir
+defmodule Test do
+  def my_fun(_arg1, _arg2, _opts \\ []) do
+  end
+end
+```
+
+My clients can then pass options via the last argument. Of course, it's up to me to check the contents in the `opts` argument and perform some conditional logic depending on what the caller has sent me.
+
+It's easy to wonder then if it's better to use maps instead of keywords for optional arguments. A keyword list can contain multiple values for the same key. Additionally, I can control the ordering of keyword list elements -- something that isn't possible with maps. Finally, many functions in standard libraries of Elxiir and Erlang take their options as keyword lists. Its best to stick to the existing convention and accept optional parameters via keyword lists.
+
+<!-- livebook:{"break_markdown":true} -->
+
+##### MapSet
+
+A `MapSet` is the implemetation of a set -- a store of unique values, where a value can be of any type:
+
+```elixir
+days = MapSet.new([:monday,:tuesday,:wednesday])
+IO.inspect(MapSet.member?(days,:monday))
+IO.inspect(MapSet.member?(days,:noday))
+days = MapSet.put(days,:thursday)
+
+```
+
+As seen here, I can manipulate the set using the function from the `MapSet` module. For more details I can always check the [official documentations](https://hexdocs.pm/elixir/MapSet.html)
+
+A `MapSet` is also an enumerable, so I can pass it to functions from the `Enum` module:
+
+```elixir
+Enum.each(days, &IO.puts/1)
+```
+
+`MapSet`, like maps, doesn't preserve the ordering of the items.
+
+<!-- livebook:{"break_markdown":true} -->
+
+##### Times and Dates
