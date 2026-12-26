@@ -1422,3 +1422,390 @@ Enum.each(days, &IO.puts/1)
 <!-- livebook:{"break_markdown":true} -->
 
 ##### Times and Dates
+
+Elixir has a few modules for working with date and time types:
+
+* `Date`
+* `Time`
+* `DateTime`
+* `NaiveDateTime`
+
+A date can be created with the `~D` sigil. The following example creates a date that represents January 21, 2023:
+
+```elixir
+date = ~D[2023-01-31]
+```
+
+Once I've created the date, I can retrieve its individual fields:
+
+```elixir
+IO.inspect(date.year)
+IO.inspect(date.month)
+```
+
+Similarly, i can represent a time with the `~T` sigil, by providing hours, minutes, seconds, and microseconds:
+
+```elixir
+time = ~T(11:59:12.000007)
+IO.inspect(time.hour)
+IO.inspect(time.minute)
+```
+
+There are also some useful functions avaialbe in the modules:
+
+* [`Date`](https://hexdocs.pm/elixir/Date.html)
+* *[`Time`](https://hexdocs.pm/elixir/Time.html)
+
+In addition to these two types, I can work with `DateTime`s using the `NaiveDateTime` and `DateTime` modules. The naive version can be created with the `~N` sigil:
+
+```elixir
+naive_datetime = ~N[2023-01-31 11:59:12.000007]
+IO.inspect(naive_datetime.year)
+IO.inspect(naive_datetime.hour)
+```
+
+The `DateTime` module can be used to work with datetimes and supports time zones. A UTC datetime instance can be created using the `~U` sigil:
+
+```elixir
+datetime = ~U[2023-01-31 11:59:12.000007Z]
+IO.inspect(datetime.year)
+IO.inspect(datetime.hour)
+IO.inspect(datetime.time_zone)
+```
+
+I can get more info from the docs [`NaiveDateTime`](https://elixir.hexdocs.pm/NaiveDateTime.html) and [`DateTime`](https://elixir.hexdocs.pm/DateTime.html), for more details with these types.
+
+<!-- livebook:{"break_markdown":true} -->
+
+#### 2.4.12 IO Lists
+
+So an IO List is a special sort of list that's useful for incrementally building output that will be forwarding to an I/O device, such as a network or a file. Each element of an IO List must be one of the following:
+
+* an integer in the range of 0 to 255
+* a binary
+* an IO List
+
+In other words, an IO list is a deeply nested structure in which leaf elements are plain bytes (or binaries, which are again a sequence of bytes).
+
+***Some additional info from Google***:
+
+There is a direct connection inside IO lists—an IO list accepts both binaries and integers from 0 to 255 because the Erlang VM treats each 0..255 integer in that list as a single raw byte.
+An iolist is a recursively nested list containing only two kinds of leaf elements:
+
+1. Binaries (any sequence of bytes, including strings)
+2. Integers from 0 to 255 (each representing one byte)
+
+Why IO Lists Allow Both
+
+IO lists exist to avoid expensive memory copying when building large outputs (like HTTP responses, JSON payloads, or files).
+
+* Instead of concatenating strings with <> (which allocates a brand-new binary in memory every time), you keep chunks in a nested list: ["HTTP/1.1 ", 50, 48, 48, " OK", 13, 10].
+* When you hand that list to an IO function (IO.binwrite/2, :gen_tcp.send/2, etc.), the BEAM's C-level driver walks the list and writes each binary chunk and each 0..255 byte straight to the file descriptor or socket without flattening the list in Elixir memory first.
+
+***...back to EIA***
+
+For example, here's `"Hello World!""` represented as a convoluted IO list:
+
+```elixir
+iolist = [[[~c"He"],"llo,"]," World!"]
+```
+
+Note how we combine character lists and binary strings into a deeply nested list.
+
+Many IO functions can work directly and efficiently with such data. For example, I can print this struture to the screen:
+
+```elixir
+IO.puts(iolist)
+IO.inspect(iolist)
+```
+
+Under the hood, the struture is flattended and I can see the human-readable output. I'll get eh same effect if I send an IO list to a file or a network socket.
+
+IO lists are useful for when I will need to incrementally build a stream ob bytes. Lists usually aren't effective in this case since appending to a list is an $O(n)$ operation. In contrast, appending to an IO list is $O(1)$ since I can use nesting. Here's a demonstration of this technique:
+
+```elixir
+iolist = []
+iolist = [iolist,"This"]
+iolist = [iolist," is"]
+iolist = [iolist," an"]
+iolist = [iolist," IO list."]
+
+```
+
+Here, I'm appending to a IO list by creating a new list with two elements: a previous version of the IO list and the suffix that's appended. Each such operation is $O(1)$, so this is performant. And, of course, I can send thid ata to an IO function.
+
+```elixir
+IO.puts(iolist)
+```
+
+#### A bit more explanation from Gemini:
+
+Your intuition about nesting is spot on—and the cleanest way to flip the mental model is that an IO list isn't a "backwards linked list," it's a tree (specifically, a nested list of pointers).
+
+Because the BEAM doesn't flatten that tree until the exact moment bytes hit a socket or file descriptor, appending stops being a list traversal and becomes a single pointer allocation.
+
+##### Why a Regular List Append (list ++ [new]) Is $O(n)$
+
+In a standard singly linked list, you can only prepend ([new | list]) in $O(1)$ because you just allocate one new cons cell whose tail points to the existing head.
+
+When you append (list ++ [new]) or concatenate strings (str1 <> str2):
+
+* Lists (++): To keep immutability intact, the BEAM must walk the entire left-hand list ($n$ cons cells) and allocate a shallow copy of every single cell, just so the last cell can point to [new] instead of [].
+* Strings (<>): Strings are flat, contiguous UTF-8 binaries. Concatenating str1 <> str2 allocates a brand-new contiguous chunk of memory of size byte_size(str1) + byte_size(str2) and copies all the bytes from both strings into it ($O(n + m)$).
+
+##### Why an IO List Append Is $O(1)$
+
+An IO list (or iodata) takes advantage of one simple rule: IO lists are allowed to be deeply nested. You never have to "splice" the new element onto the tail of the old list—you just wrap the old IO list and the new piece inside a brand-new 2-element list cell:
+
+```elixir
+# Old IO list (could contain 100,000 nested items)
+io = ["hello", " ", "world"]
+
+# "Appending" to an IO list
+io = [io, "!"]
+#=> [["hello", " ", "world"], "!"]
+```
+
+Look at what the BEAM actually did in memory for `[io, "!"]`:
+
+1. It allocatd ***one*** outer cons cell holding a pointer to th existing `io` tree (zero copying, zero traversal)
+2. It pointed the tail to a cell holding the pointer to "!" (also zero copying)
+
+It doesn't matter if `io` represents 10 bytes or 10 megabytes -- wrapping `[io, new_chunk]` is ***always two cons cells*** ($O(1)$ time, $O(1)$ space).
+
+##### The "Tree" Mental Model vs Flat Memory
+
+If I append three times in a loop:
+
+```elixir
+io = ["a"]
+io = [io, "b"]
+io = [io, "c"]
+```
+
+In memory, that's a left-leaning binary tree of pointers pointing down to untouched leaf binaries ("a","b","c"). None of those leaf strings were ever copied or merged. (*I can also prepend in the same $O(1)$ time with `["header",io]`, which puts a leaf on the left side of the tree*)
+
+##### Where the Cost Actually Goes (The Catch)
+
+Now an IO list doesn't magically make output cost zero -- it **defers the work** and shifts it to the OS kernel:
+
+* **If I call** `IO.iodata_to_binary/1`: I then force the BEAM to traverse the tree and copy all of the bytes into one contiguous flat binary -- which costs $O(n)$ (though still usually much faster than repeated `<>` inside a loop, since it only allocates and copies once instead of $O(n^2$ quadratic copying).
+* If I send it straight to a socket or file (`IO.write/2`, `:gen_tcp.send/2`, Phoenix responses): The BEAM passes the tree to Erlang's port/NIF layer, which walks the pointers in C and hands an array of memory addresses (`iovec` / scatter-gather IO) directly to the OS kernel via `writev`. The BEAM never allocates a flattened copy of the data in Erlang memory at all.
+
+So for my mental model:
+
+* **Regular List** `++` /string `<>`: Must preserve a flat structure -> forces copying -> $O(n)$.
+* **IO List** `[existing, new]`: Allowed to stay a nested tree of pointers -> just wraps two pointers -> $O(1)$, flattened once at the very end (or never, thanks to scatter-gather IO).
+
+##### The Tightest Mental Model
+
+* Wrapping things you already have ([a, b], [a, mid, b]): Always $O(1)$ (just allocating outer list cells pointing to existing subtrees).
+* Searching inside an existing tree to splice something in: $O(n)$ (traversal + copying the path back to the root).
+* When you append a through d and then prepend e through h onto the exact same variable, you get a zigzag (two-phase) tree: it leans down the right at the top, then pivots and leans down the left at the bottom.
+
+So if you ever build something in Elixir where you need $O(1)$ "insertion" into the middle of output (like rendering a dynamic HTML table or a CSV report), you just keep the pieces as separate variables or tree branches and combine them as [before, inserted, after] at the end!
+
+This concludes my initial tour of the type system. I've seen most of the basics, and I'll see some more detail throughout the book, as the need arises. Next it's time to learn a bit about Elixir operators.
+
+<!-- livebook:{"break_markdown":true} -->
+
+### 2.5  Operators
+
+I've been using various operators throughout this chapter, and in this section I'll take a systematic look at th eones most commonly used in Elixir. Most of t he operators are defined in the `Kernel` module, and I can refer to the module documentation for a detailed description.
+
+I'll start with the arithmetic operators. These include the standard `+`,`-`,`*`,and `/` operators, and they work mostly as I'd expect, with the exception that the division operator always returns a float, as explained when dealing with numbers earlier in this chapter.
+
+The comparison operators are more or less similar to what I'm used to as well:
+
+<!-- livebook:{"break_markdown":true} -->
+
+<table>
+  <thead>
+    <tr>
+      <th>Operator</th>
+      <th>Description</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>===, !==</td>
+      <td>Strict equality / inequality</td>
+    </tr>
+    <tr>
+      <td>==, !=</td>
+      <td>Weak euality / inequality</td>
+    </tr>
+    <tr>
+      <td><, >, >=, <=</td>
+      <td>Less than, gerater than, less than or equal, greater than or equal</td>
+    </tr>
+  </tbody>
+</table>
+
+<!-- livebook:{"break_markdown":true} -->
+
+The only thing I need to discuss here is the difference between strict and week equality. This is relevant only when comparing integers to floats in practice. *But strict vs weak applies to all type comparison (value vs type & value)*:
+
+```elixir
+IO.inspect(1 == 1.0)
+IO.inspect(1 === 1.0)
+```
+
+Logical operators work on Boolean atoms. I saw them earlier in the discussion of atoms, but repeating them once again, we have: `and`, `or`, and `not`.
+
+Unlike logical operators, `short-circuit` operators work with the concept of *truthiness*: the atoms `false` and `nil` are treated as *falsy*, and ***everything else*** is treated as truthy. The `&&` operator returns the first expression if it's falsy; otherwise it returns the second expression. The `||` operator returns the first expression if it's truthy; otherwise , it returns the second expression. The unary operator `!` returns `false` if the value is truthy; otherwise, it returns `true`.
+
+The operators presented here aren't the only ones available (e.g., I've also seen the pipe operator `|>`). But these are the most common ones, so it is worth mentioning them in one place. I can find more details in the [operators docs](https://elixir.hexdocs.pm/operators.html).
+
+<!-- livebook:{"break_markdown":true} -->
+
+> ### Many operators are functions
+> 
+> Many operators in Elixir are actually just functions. For example, instead of calling `a + b`, I can actually call `Kernel.+(a,b)`. Of course, no one would ever want to write this kind of code, but operator functions ahve a benefit when turned into anonymous functions. For example, I can create a two-arity lambda that sums two numbers by calling `&Kernel.+/2` or the shorter `&+/2`. Such lambdas can then be used with various enumeration and stream functions as I'll see in chapter 3.
+
+I've almost completed with the initial tour of the Elixir language. One thing remains: Elixir macros. 🥰🥰🥰
+
+<!-- livebook:{"break_markdown":true} -->
+
+### 2.6 Macros
+
+Macros are one of the most important features Elixir brings to th etable that are unavailable  in plain Erlang. They make it possible to perform powerful code transformations at compile time, thus reducing boilerplate and providing elegant, mini-DSL expressions.
+
+Macros are a fairly complex subject, and it would take a small book (*which I happen to have*) to treat them extensively. Since this book is mroe oriented toward runtime and BEAM, and macros are a somewhat advance feature that should be used sparingly, I won't see much detail here. But I will definitley dig into them later. I should though have a general idea of how they work since many Elixir features are powered by them.
+
+A *macro* consists of Elixir code that can change the semantics of the input code. A macro is always called at compile time; it receives the parsed representation of the input  Elixir code, and it has the opportunity to return an alternative version of that code.
+
+Let's clear this up with an example. `unless` (an equivalent of `if not`) is a simple macro provided by elixir:
+
+<!-- livebook:{"force_markdown":true} -->
+
+```elixir
+unless some_expresesion do
+  block_1
+else
+  block_2
+end
+```
+
+`unless` isn't a special keyword. It's a macro (meaning an Elixir function) that transforms the input code into something like this:
+
+<!-- livebook:{"force_markdown":true} -->
+
+```elixir
+if some_expression do
+  block_2
+else
+  block_1
+end
+```
+
+Such a transformation isn't possible with C-style macros becasue the code of the expression can be arbitrarily complex and deeply nested. But in Elixir macros (which are heavily inspired by Lisp), we already work on a parsed source representation, so we'll have access to the exprssion and both blocks in separate variables.
+
+The end effect is that many parts of Elixir are written in Elixir with the help of macros. This includes the `unless` and `if` expressions as well as `defmodule` and `def`. Whereas othe rlanguages usually use keywords for such features, in Elixir, they're built on top of a much smaller language core.
+
+The main point to take away is that macros are compile-time code transformers. Whenever I note that something is a macro, the underlying implication is that it runs at compile time and produces alternative code.
+
+> ##### Special Forms
+> 
+> The Elixir compiler treats some language constructs in a special way. Such constructs are called [*special forms*](https://elixir.hexdocs.pm/Kernel.SpecialForms.html). Some examples include the capture syntax `&(...)`, `for` comprehensions (presented in chapter 3), `receive` expressions (chapter 5), and `try` blocks (chapter 6).
+
+For details, I can take a look at the official [meta-programming guide](https://elixir.hexdocs.pm/quote-and-unquote.html). Meanwhile, we're done with our initial tour of the Elixir language. But before we finish this chapter, we should discuss some important aspects of the underlying runtime.
+
+<!-- livebook:{"break_markdown":true} -->
+
+### 2.7 Understanding the Runtime
+
+As has been mentioned, the Elixir runtime is a BEAM instance. Once the compiling is done and the system is started, Erlang takes control. It's important to be familiar with some details of teh virtual machine, so I can understand how my systems are working. First, let's take a lot at the significance of modules in the runtime.
+
+<!-- livebook:{"break_markdown":true} -->
+
+#### 2.7.1 Modules and Functions in the Runtime
+
+Regardless of how I start the runtime, and OS process for the BEAM instance is started and everything runs inside that one process. This is true even when I'm using the `iex` shell. If I need to find this OS process, I can look it up under the name `beam`.
+
+Once the system is started, I run some code, typically by calling functions from modules. How does the runtime access the code? The VM keeps track of all modules loaded in-memory. When I call a function from a module, the BEAM first checks whether the module is loaded. If it is, the code of the corresponding function is executed. Otherwise, the VM tries to find the compiled module file -- the bytecode -- on disk and then load it and execute the function.
+
+**NOTE** The previous description reveals that each compiled module resides in a separate file. A compiled module file has the extension `.beam` (for Bogden/Björn's Erlang Abstract Machine). The name of the file corresponds to the module name.
+
+##### Module Names and Atoms
+
+Recall how modules are defined:
+
+```elixir
+defmodule Geometry4 do
+  
+end
+```
+
+Also recall from the discussion that about atoms that `Geometry4` is an alias that corresponds to `:Elixir.Geometry4"`, under the hood and as demonstrated here:
+
+```elixir
+# even with strict equality
+Geometry4 === :"Elixir.Geometry4"
+```
+
+This isn't an accident. When we compile the source containing the `Geometry4` module, the file generated on the disk is named Elixir.Geometry4.beam, regardless of the name of the input source file. In fact, if multiple moduels are defined in a single source file, the compiler will produce multiple `.beam` files 🤯 that correspond to those modules. I can try this, *and already have*, by calling the elixir compiler (`elixirc`) from the command line.
+
+If a file `source.ex` defines a couple of modules. Assuming there are no syntax errors, I would see multiple `.beam` files generated on disk.
+
+In the runtime, module names are aliases, and as stated, aliases are atoms. The first time we call the function of a module, the BEAM tries to find the corresponding file on the disk. The VM looks for the file in the current folder and then in the code paths (as expected).
+
+When we start the BEAM with Elixir tools (e.g., IEX), some code paths are predefined for us. We can add additional code paths by providing the `-pa` switch. We an also check which code paths are used at runtime by calling the Erlang function `:code.get_path`.
+
+If the moduel is loaded, the runtime doesn't search for it on disk. This can be used when starting the shell, to autoload modules:
+
+<!-- livebook:{"force_markdown":true} -->
+
+```elixir
+iex my_source.ex
+```
+
+This command compiles the source file and then immediately loads all generated modules. Notice that in this case, `.beam` files aren't saved to disk. The `iex` tool performs an in-memory compilation.
+
+Similarly, we can define modules in the shell. Again the bytecode isn't saved to the disk in this case.
+
+##### Pure Erlang Modules
+
+We've already seen how to call a function from a pure (non-Elixir) Erlang module. But what about the syntax:
+
+<!-- livebook:{"force_markdown":true} -->
+
+```elixir
+:code.get_path
+```
+
+In Erlang, modules also correspond to atoms. Somewhere on the disk is a file named code.beam that contains teh compiled code of the `:code` module. Erlang uses simple filenames, which is the reason for this call syntax. But the rules are the same as with Elixir modules . In fact, Elixir modules are nothing mroe than Erlang modules with fancier names(e.g., `Elixir.MyModule`).
+
+We could create modules with simple names in Elixir as well, although it isn't recommended.
+
+<!-- livebook:{"force_markdown":true} -->
+
+```elixir
+defmodule :my_module do
+
+end
+```
+
+Compiling the source file that contains such a definition will generate my_module.beam on disk. The important thing to remember from this discussion is that at run time, module names are atoms. And somewhere on the disk is an xyz.beam file, where xyz is the expanded form of an alias (e.g., `Elixir.xyz`)
+
+<!-- livebook:{"break_markdown":true} -->
+
+##### Dynamically Calling Functions
+
+Somewhat  related to this discussion is the ability to dynamically call functions at run time. Thsi can be done with the help of the `Kernel.apply/3` function:
+
+```elixir
+apply(IO,:puts,["Dynamic function call"])
+```
+
+Very much like `apply` in JavaScript, `Kernel.apply/3` receives three arguments:
+
+* the module atom/name
+* the function atom
+* the list of arguments passed ot the function
+
+Together, thse three arguments, often called *module*, *function*, *arguments* (MFA), contain all the information needed to call an exported (public - def vs defp) function. `Kernel.apply/3` can be useful when we need to make a runtime decision about which function to call.
+
+<!-- livebook:{"break_markdown":true} -->
+
+#### 2.7.2 Starting the Runtime

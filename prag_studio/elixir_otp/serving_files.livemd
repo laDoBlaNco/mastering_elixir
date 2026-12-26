@@ -130,3 +130,168 @@ IO.inspect(Path.expand("foo/bar/../baz"))
 ##### Path.expand/2<br>@spec expand(t(), t()) :: binary()
 
 ---
+
+This one expands the path relative to the path second argument expanding any `.` and `..` characters.
+
+If the path is already an absolute path, `relative_to` is ignored.
+
+Note that this function treats a `path` with a leading `~` as an absolute one.
+
+The second argument is first expanded to an absolute path.
+
+Examples:
+
+```elixir
+# assuming that the absolute path to bas is /quux/baz
+IO.inspect(Path.expand("foo/bar/../bar","baz"))
+IO.inspect(Path.expand("foo/bar/../bar","/baz"))
+IO.inspect(Path.expand("/foo/bar/../bar","/baz"))
+
+```
+
+#### Path.join/1 -- join(list)<br>@spec join([t(),...]) :: binary()
+
+---
+
+Joins a list of paths.
+
+This function should be used to convert a list of paths to a path. Note that any trailing slash is removed when joining.
+
+Raises an error if the given list of paths is empty.
+
+Examples:
+
+```elixir
+IO.inspect(Path.join(["~","foo"]))
+IO.inspect(Path.join(["foo"]))
+IO.inspect(Path.join(["/","foo","bar"]))
+```
+
+#### Path.join/2 -- join(left,right)<br>@spec join(t(),t()) :: binary()
+
+---
+
+Joins two paths.
+
+The right path will be expanded to its *relative* format and any trailing slash will be removed when joining
+
+Examples:
+
+```elixir
+IO.inspect(Path.join("foo","bar"))
+IO.inspect(Path.join("/foo","/bar/"))
+```
+
+The functions in this module support chardata, so giving a list will treat it as a single entity:
+
+```elixir
+IO.inspect(Path.join("foo",["bar","fiz"]))
+IO.inspect(Path.join(["foo","bar"],"fiz"))
+# so if a list is used in this function it will
+# concat'd. so I need to use Path.join/1 to concat
+# that list first prior to using it with Path.join/2
+IO.inspect(Path.join(Path.join(["foo","bar"]),"fiz"))
+# 😏🤓
+```
+
+#### Case Documentation
+
+---
+
+`case` allows me to compare a value against many patterns until I find a matching one.
+
+```elixir
+case {1,2,3} do
+  {4,5,6} -> 
+    "This clause won't pattern match"
+  {1,_x,3} ->
+    "This clause will match and bind x to 2 in this clause"
+  _ -> 
+    "This clause would match any value (default)"
+end
+```
+
+If I want to pattern match against an existing variable, I need to use the `^` (pin) operator:
+
+```elixir
+x = 1
+case 10 do
+  ^x -> "Won't match"
+  _ -> "Will match"
+end
+```
+
+Clauses will allow extra conditions to be specified via guards:
+
+```elixir
+case  {1,2,3} do
+  {1,x,3} when x > 0 ->
+    "Will match"
+  _ ->
+    "Would match, if guard condition were not satisified"
+end
+```
+
+The first clause above will only match when `x` is positive.
+
+Keep in mind errors in guards do not leak but simply make the guard fail:
+
+<!-- livebook:{"continue_on_error":true} -->
+
+```elixir
+# hd(1)
+case 1 do
+  x when hd(x) -> "Won't match, or break case"
+  x -> "Got #{x}"
+end
+```
+
+If none of the clauses match, an error is raised. *I've seen this in some of the course examples when I change code and it breaks a group of matching clauses*
+
+```elixir
+case :ok do
+  :error -> "Won't match"
+end
+```
+
+The documentation for the [`Kernel`](https://elixir.hexdocs.pm/Kernel.html) module lists all available guards in its sidebar. I can also consult the complete [Patterns and Guards](https://elixir.hexdocs.pm/patterns-and-guards.html#guards) reference for in-depth documentation.
+
+<!-- livebook:{"break_markdown":true} -->
+
+#### Tuple Module Documentation
+
+---
+
+Functions for working with tuples.
+
+Please note the following functions for tuples are found in [`Kernel`](https://elixir.hexdocs.pm/Kernel.html):
+
+* [`elem/2`](https://elixir.hexdocs.pm/Kernel.html#elem/2) - accesses a tuple by index
+* [`put_elem/3`](https://elixir.hexdocs.pm/Kernel.html#put_elem/3) - inserts a value into a tuple by index
+* [`tuple_size/1`](https://elixir.hexdocs.pm/Kernel.html#tuple_size/1) - gets the number of elements in a tuple
+
+Tuples are intended as *fixed-size* containers for multiple elements. *This is exactly how **Arrays** are described in other languages*. To ***manipulate*** a collection of elements, I should use a list instead. [`Enum`](https://elixir.hexdocs.pm/Enum.html) functions do not work on tuples.
+
+Tuples are denoted with curly braces:
+
+```elixir
+IO.inspect({})
+IO.inspect({1,:two,"three"})
+```
+
+A tuple may contain elements of different types, which are stored contguously in memory. Acessing any element takes constant ($O(1)$) time, but modifying a tuple, which produces a shallow copy, takes linear time. (*NOTE: $O(n)$ in both time and space because the BEAM makes a shallow copy of the entire top-level tuple ($n$ slots) into a new memory location. Immediate terms (small integers, atoms, PIDs) are copied by value; boxed terms (nested tuples, lists, maps, binaries, floats) stay on the heap and only their references (pointers) are copied and shared. No recursive copying happens. This is also why tuples are great for fixed-size, small collections --like {:ok, value}-- while lists are used when I frequently prepend or traverse, since list updates only shallow-copy the prefix cons cells up to the modified element and reuse the rest of the tail*). Tuples are good for reading data while lists are better for traversals.
+
+Tuples are typically used either when a function has multiple return values or for error handling. `File.read/1` returns `{:ok, contents}` if reading the given file is successful, or else `{:error, reason}` such as when the files doesn't exist.
+
+The functions in this module that add and remove elements from tuples are rarely used in practice, as they typically imply tuples are being used as collections. To append a tuple, it is preferable to extract the elements from the old tuple with pattern matching, and then create a new tuple:
+
+```elixir
+tuple = {:ok, :example}
+#avoid
+result = Tuple.insert_at(tuple,2,%{})
+
+#prefer
+{:ok,atom} = tuple
+result = {:ok, atom, %{}} # same result but more efficient
+
+```
